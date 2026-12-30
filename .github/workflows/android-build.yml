@@ -773,9 +773,9 @@ jobs:
                           null
                       )
                   }
-              }
+          }
 
-              private fun buildOfflineView(): LinearLayout {
+          private fun buildOfflineView(): LinearLayout {
                   return LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       gravity = Gravity.CENTER
@@ -874,6 +874,23 @@ jobs:
           }
           EOF
 
+      - name: Check Firebase & Keystore Status
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Firebase OK: app/google-services.json found"
+          else
+            echo "WARNING: app/google-services.json missing"
+          fi
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
+            echo "Signing OK: Release keystore loaded"
+          else
+            echo "WARNING: ANDROID_KEYSTORE_BASE64 secret missing"
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -885,27 +902,18 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Decode Play Store Keystore (if configured in Secrets)
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
-          fi
-
-      - name: Build Debug APK & Release AAB
+      - name: Build Signed Release APK & Play Store AAB
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle assembleDebug bundleRelease --no-daemon
+        run: gradle assembleRelease bundleRelease --no-daemon
 
-      - name: Upload Debug APK (Install on Phone)
+      - name: Upload Signed APK (Install on Phone)
         uses: actions/upload-artifact@v4
         with:
-          name: SmartBazaaro-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SmartBazaaro-signed-apk
+          path: app/build/outputs/apk/release/app-release.apk
 
       - name: Upload Play Store AAB
         uses: actions/upload-artifact@v4
