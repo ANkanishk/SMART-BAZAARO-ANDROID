@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "100101741974",
+    "project_id": "steadfast-alignment-s1ttq",
+    "storage_bucket": "steadfast-alignment-s1ttq.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:100101741974:android:f6b3f00656ac74755f11b7",
+        "android_client_info": {
+          "package_name": "store.baazaaro.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "100101741974-8b8cp7mm02s841r1dr6btoc63jp6bo0f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "store.baazaaro.app",
+            "certificate_hash": "a762f67126c13499290249096703dd8678b9dbdb"
+          }
+        },
+        {
+          "client_id": "100101741974-m97d07he45ucfsbcno7iihsvo5ljg48k.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBJmxN7HM4i3PY6gaCaySgsv39J1d15riQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "100101741974-m97d07he45ucfsbcno7iihsvo5ljg48k.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
