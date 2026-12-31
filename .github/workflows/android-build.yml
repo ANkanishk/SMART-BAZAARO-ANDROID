@@ -36,7 +36,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Generate Android Project (v1.0.2 — All Fixes + Custom Error Screen)
+      - name: Generate Android Project (v1.0.2 — Final)
         run: |
           set -euo pipefail
           rm -rf android-app
@@ -83,7 +83,6 @@ jobs:
                   bg_rgb = (corner[0], corner[1], corner[2], 255)
                   bg_hex = hex_from_rgba(bg_rgb)
 
-              # Adaptive foreground: 432x432 (108dp @ xxxhdpi), logo scaled strictly to 52% safe zone
               fg = Image.new("RGBA", (432, 432), bg_rgb)
               inner = int(432 * 0.52)
               resized = src.resize((inner, inner), Image.LANCZOS)
@@ -91,7 +90,6 @@ jobs:
               fg.alpha_composite(resized, (off, off))
               fg.save("android-app/app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png")
 
-              # Branded splash & error screen logo badge (padded cleanly inside circle)
               splash = Image.new("RGBA", (512, 512), bg_rgb)
               s_inner = int(512 * 0.62)
               s_resized = src.resize((s_inner, s_inner), Image.LANCZOS)
@@ -99,7 +97,6 @@ jobs:
               splash.alpha_composite(s_resized, (s_off, s_off))
               splash.save("android-app/app/src/main/res/drawable-xxxhdpi/ic_splash_logo.png")
 
-              # Legacy mipmap icons (square & round) with safe padding so zero clipping
               for dname, sz in [("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
                   sq = Image.new("RGBA", (sz, sz), bg_rgb)
                   li = int(sz * 0.72)
@@ -119,7 +116,6 @@ jobs:
           with open("/tmp/sb_bg_hex.txt", "w") as f:
               f.write(bg_hex)
 
-          # Notification monochrome icon: SB shopping bag (white silhouette on transparent background)
           notif_path = "/tmp/sb_notif_raw.png"
           if os.path.exists(notif_path) and os.path.getsize(notif_path) > 200:
               ns = Image.open(notif_path).convert("RGBA")
@@ -584,7 +580,7 @@ jobs:
           }
           EOF
 
-          # --- 7. MainActivity.kt (Branded Error Screen + Auto Network Recovery + All 6 Fixes) ---
+          # --- 7. MainActivity.kt (SIGN_IN_CANCELLED fixed to 12501 + All Features) ---
           cat > android-app/app/src/main/java/store/baazaaro/app/MainActivity.kt <<EOF
           package store.baazaaro.app
 
@@ -656,7 +652,6 @@ jobs:
           import com.google.android.gms.auth.api.signin.GoogleSignIn
           import com.google.android.gms.auth.api.signin.GoogleSignInOptions
           import com.google.android.gms.common.api.ApiException
-          import com.google.android.gms.common.api.CommonStatusCodes
           import com.google.android.libraries.identity.googleid.GetGoogleIdOption
           import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
           import com.google.firebase.messaging.FirebaseMessaging
@@ -709,7 +704,6 @@ jobs:
               private var splashShownAt = 0L
               private val mainHandler = Handler(Looper.getMainLooper())
 
-              // Error screen & auto-network recovery state
               private var connectivityManager: ConnectivityManager? = null
               private var networkCallback: ConnectivityManager.NetworkCallback? = null
               private var isShowingError = false
@@ -718,11 +712,9 @@ jobs:
               private var lastValidTargetUrl: String = "\$BASE_URL/"
               private var autoRecoverRunnable: Runnable? = null
 
-              // Google Sign-In state (safe single-shot callback + Vivo clone fallback)
               private val googleSignInInFlight = AtomicBoolean(false)
               private var googleTimeoutRunnable: Runnable? = null
 
-              // File chooser (Camera + Gallery) state
               private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
               private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
               private var pendingCameraUri: Uri? = null
@@ -794,7 +786,7 @@ jobs:
                           deliverGoogleResult(null, "Google account did not return a sign-in token.")
                       }
                   } catch (e: ApiException) {
-                      if (e.statusCode == CommonStatusCodes.SIGN_IN_CANCELLED || e.statusCode == 12501) {
+                      if (e.statusCode == 12501) {
                           deliverGoogleResult(null, "Google sign-in was cancelled.")
                       } else {
                           deliverGoogleResult(null, "Google sign-in failed (code \${e.statusCode}). Please try again.")
@@ -813,7 +805,6 @@ jobs:
                   activeActivityRef = WeakReference(this)
                   SmartBazaaroMessagingService.ensureChannels(this)
 
-                  // Matching crimson status bar for Android 7–16 & Vivo
                   WindowCompat.setDecorFitsSystemWindows(window, false)
                   @Suppress("DEPRECATION")
                   window.statusBarColor = Color.parseColor("#B83247")
@@ -1051,7 +1042,6 @@ jobs:
                       setBackgroundColor(Color.parseColor("#FDF7F7"))
                   }
 
-                  // Content wrapper holds WebView + branded custom Error Screen overlay
                   val contentFrame = FrameLayout(this)
                   contentFrame.addView(
                       swipeRefresh,
@@ -1082,7 +1072,6 @@ jobs:
                       )
                   )
 
-                  // Branded animated splash overlay on top
                   splashOverlay = buildAnimatedSplashOverlay()
                   root.addView(
                       splashOverlay,
@@ -1367,7 +1356,6 @@ jobs:
                       setPadding(dp(28), dp(24), dp(28), dp(24))
                   }
 
-                  // Branded SB logo inside soft halo ring
                   val logoWrap = FrameLayout(this)
                   val softRing = View(this).apply {
                       background = GradientDrawable().apply {
@@ -1462,7 +1450,6 @@ jobs:
                       ).apply { topMargin = dp(8) }
                   )
 
-                  // Primary Retry Button
                   val btnRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER
@@ -1519,7 +1506,6 @@ jobs:
                       ).apply { topMargin = dp(24) }
                   )
 
-                  // Live auto-reconnect status footer
                   val statusRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER
@@ -1879,7 +1865,6 @@ jobs:
                   )
               }
 
-              // --- Google Sign-In: Primary Credential Manager + Automatic Vivo Clone Fallback ---
               private fun startNativeGoogleSignIn() {
                   if (!googleSignInInFlight.compareAndSet(false, true)) return
 
