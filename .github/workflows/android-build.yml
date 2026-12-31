@@ -24,19 +24,19 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - - name: Set up Android SDK
-     run: |
-       SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-       echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
-       echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
-       SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-       if [ ! -x "$SDKMANAGER" ]; then
-         SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
-       fi
-       yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-       "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
-  
-      - name: Generate Android Project (v1.0.2 — All 6 Fixes)
+      - name: Set up Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Generate Android Project (v1.0.2 — All Fixes + Custom Error Screen)
         run: |
           set -euo pipefail
           rm -rf android-app
@@ -78,7 +78,6 @@ jobs:
           logo_path = "/tmp/sb_logo_raw.png"
           if os.path.exists(logo_path) and os.path.getsize(logo_path) > 500:
               src = Image.open(logo_path).convert("RGBA")
-              # Sample corner color so adaptive icon padding blends seamlessly with logo background
               corner = src.getpixel((4, 4))
               if corner[3] > 200:
                   bg_rgb = (corner[0], corner[1], corner[2], 255)
@@ -92,7 +91,7 @@ jobs:
               fg.alpha_composite(resized, (off, off))
               fg.save("android-app/app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png")
 
-              # Branded splash logo badge (padded cleanly inside circle)
+              # Branded splash & error screen logo badge (padded cleanly inside circle)
               splash = Image.new("RGBA", (512, 512), bg_rgb)
               s_inner = int(512 * 0.62)
               s_resized = src.resize((s_inner, s_inner), Image.LANCZOS)
@@ -100,7 +99,7 @@ jobs:
               splash.alpha_composite(s_resized, (s_off, s_off))
               splash.save("android-app/app/src/main/res/drawable-xxxhdpi/ic_splash_logo.png")
 
-              # Legacy mipmap icons (square & round) with safe padding so zero clipping on older Android
+              # Legacy mipmap icons (square & round) with safe padding so zero clipping
               for dname, sz in [("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
                   sq = Image.new("RGBA", (sz, sz), bg_rgb)
                   li = int(sz * 0.72)
@@ -117,7 +116,6 @@ jobs:
           else:
               open("/tmp/use_vector_launcher", "w").close()
 
-          # Write exact matching background hex for XML resources
           with open("/tmp/sb_bg_hex.txt", "w") as f:
               f.write(bg_hex)
 
@@ -137,7 +135,6 @@ jobs:
                           if a > 25:
                               opx[x, y] = (255, 255, 255, a)
                       else:
-                          # Convert dark background to transparent, bright bag to pure white
                           lum = int(0.299 * r + 0.587 * g + 0.114 * b)
                           if lum > 40:
                               opx[x, y] = (255, 255, 255, min(255, int((lum - 40) * 1.35)))
@@ -534,7 +531,6 @@ jobs:
                       builder.setVibrate(longArrayOf(0, 500, 180, 500, 180, 700))
                   }
 
-                  // Rich product/banner image when provided
                   if (!imageUrl.isNullOrBlank() && imageUrl.startsWith("https://")) {
                       fetchBitmap(imageUrl)?.let { bmp ->
                           builder.setLargeIcon(bmp)
@@ -547,7 +543,6 @@ jobs:
                       }
                   }
 
-                  // Native clickable action buttons (Shop Now / Track Order / Accept Order / View Details)
                   val primaryLabel = data["action_label"]?.takeIf { it.isNotBlank() }
                       ?: when {
                           type == "rider_ring" -> "Accept Order"
@@ -589,7 +584,7 @@ jobs:
           }
           EOF
 
-          # --- 7. MainActivity.kt (Vivo Clone Google Sign-In Fallback + Splash + Camera/Gallery + Crimson Status Bar) ---
+          # --- 7. MainActivity.kt (Branded Error Screen + Auto Network Recovery + All 6 Fixes) ---
           cat > android-app/app/src/main/java/store/baazaaro/app/MainActivity.kt <<EOF
           package store.baazaaro.app
 
@@ -602,10 +597,16 @@ jobs:
           import android.content.Context
           import android.content.Intent
           import android.content.pm.PackageManager
+          import android.content.res.ColorStateList
+          import android.graphics.Bitmap
           import android.graphics.Color
           import android.graphics.Typeface
           import android.graphics.drawable.GradientDrawable
+          import android.net.ConnectivityManager
+          import android.net.Network
+          import android.net.NetworkCapabilities
           import android.net.Uri
+          import android.net.http.SslError
           import android.os.Build
           import android.os.Bundle
           import android.os.Handler
@@ -621,15 +622,19 @@ jobs:
           import android.webkit.CookieManager
           import android.webkit.GeolocationPermissions
           import android.webkit.JavascriptInterface
+          import android.webkit.SslErrorHandler
           import android.webkit.ValueCallback
           import android.webkit.WebChromeClient
+          import android.webkit.WebResourceError
           import android.webkit.WebResourceRequest
+          import android.webkit.WebResourceResponse
           import android.webkit.WebSettings
           import android.webkit.WebView
           import android.webkit.WebViewClient
           import android.widget.FrameLayout
           import android.widget.ImageView
           import android.widget.LinearLayout
+          import android.widget.ProgressBar
           import android.widget.TextView
           import android.widget.Toast
           import androidx.activity.OnBackPressedCallback
@@ -689,12 +694,29 @@ jobs:
               private lateinit var webView: WebView
               private lateinit var swipeRefresh: SwipeRefreshLayout
               private lateinit var splashOverlay: FrameLayout
+              private lateinit var errorOverlay: FrameLayout
+              private lateinit var errorTitleView: TextView
+              private lateinit var errorMessageView: TextView
+              private lateinit var errorStatusDot: View
+              private lateinit var errorStatusText: TextView
+              private lateinit var errorCodeBadge: TextView
+              private lateinit var errorRetryBtn: TextView
+              private lateinit var errorRetrySpinner: ProgressBar
               private lateinit var statusBarBackdrop: View
               private lateinit var navBarBackdrop: View
 
               private var splashDismissed = false
               private var splashShownAt = 0L
               private val mainHandler = Handler(Looper.getMainLooper())
+
+              // Error screen & auto-network recovery state
+              private var connectivityManager: ConnectivityManager? = null
+              private var networkCallback: ConnectivityManager.NetworkCallback? = null
+              private var isShowingError = false
+              private var hasMainFrameErrorForCurrentLoad = false
+              private var isAutoRecovering = false
+              private var lastValidTargetUrl: String = "\$BASE_URL/"
+              private var autoRecoverRunnable: Runnable? = null
 
               // Google Sign-In state (safe single-shot callback + Vivo clone fallback)
               private val googleSignInInFlight = AtomicBoolean(false)
@@ -724,7 +746,6 @@ jobs:
               private val cameraPermLauncher = registerForActivityResult(
                   ActivityResultContracts.RequestPermission()
               ) { _ ->
-                  // Open chooser regardless: camera if granted, gallery always available!
                   launchFileChooserNow(pendingFileChooserParams)
               }
 
@@ -792,7 +813,7 @@ jobs:
                   activeActivityRef = WeakReference(this)
                   SmartBazaaroMessagingService.ensureChannels(this)
 
-                  // Edge-to-edge with explicit crimson status bar backing for Android 7–16 & Vivo
+                  // Matching crimson status bar for Android 7–16 & Vivo
                   WindowCompat.setDecorFitsSystemWindows(window, false)
                   @Suppress("DEPRECATION")
                   window.statusBarColor = Color.parseColor("#B83247")
@@ -817,7 +838,7 @@ jobs:
 
                   swipeRefresh = SwipeRefreshLayout(this).apply {
                       setColorSchemeColors(Color.parseColor("#CC0A28"), Color.parseColor("#B83247"))
-                      setOnRefreshListener { webView.reload() }
+                      setOnRefreshListener { loadUrlSafely(lastValidTargetUrl) }
                   }
 
                   webView = WebView(this).apply {
@@ -860,13 +881,108 @@ jobs:
                               return true
                           }
 
+                          override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                              super.onPageStarted(view, url, favicon)
+                              val clean = url.orEmpty()
+                              if (clean.startsWith("http")) {
+                                  val host = try { Uri.parse(clean).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
+                                  if (host in ALLOWED_HOSTS) {
+                                      lastValidTargetUrl = clean
+                                      hasMainFrameErrorForCurrentLoad = false
+                                  }
+                              }
+                          }
+
                           override fun onPageFinished(view: WebView?, url: String?) {
                               super.onPageFinished(view, url)
                               swipeRefresh.isRefreshing = false
-                              val saved = getSharedPreferences("sb_prefs", Context.MODE_PRIVATE)
-                                  .getString("fcm_token", null)
-                              if (!saved.isNullOrBlank()) injectFcmToken(saved)
+                              val clean = url.orEmpty()
+                              val isRealPage = clean.startsWith("http") && !clean.startsWith("about:") && !clean.startsWith("data:")
+                              if (isRealPage && !hasMainFrameErrorForCurrentLoad) {
+                                  hideErrorScreen()
+                                  val saved = getSharedPreferences("sb_prefs", Context.MODE_PRIVATE)
+                                      .getString("fcm_token", null)
+                                  if (!saved.isNullOrBlank()) injectFcmToken(saved)
+                              }
                               scheduleSplashHide()
+                          }
+
+                          override fun onReceivedError(
+                              view: WebView?,
+                              request: WebResourceRequest?,
+                              error: WebResourceError?
+                          ) {
+                              if (request?.isForMainFrame != true) return
+                              val failing = request.url?.toString().orEmpty()
+                              if (failing.startsWith("http")) {
+                                  val host = try { Uri.parse(failing).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
+                                  if (host in ALLOWED_HOSTS) lastValidTargetUrl = failing
+                              }
+                              val code = error?.errorCode ?: WebViewClient.ERROR_UNKNOWN
+                              handleMainFrameError(view, code)
+                          }
+
+                          @Suppress("DEPRECATION")
+                          override fun onReceivedError(
+                              view: WebView?,
+                              errorCode: Int,
+                              description: String?,
+                              failingUrl: String?
+                          ) {
+                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) return
+                              if (!failingUrl.isNullOrBlank() && failingUrl.startsWith("http")) {
+                                  val host = try { Uri.parse(failingUrl).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
+                                  if (host in ALLOWED_HOSTS) lastValidTargetUrl = failingUrl
+                              }
+                              handleMainFrameError(view, errorCode)
+                          }
+
+                          override fun onReceivedHttpError(
+                              view: WebView?,
+                              request: WebResourceRequest?,
+                              errorResponse: WebResourceResponse?
+                          ) {
+                              if (request?.isForMainFrame != true) return
+                              val status = errorResponse?.statusCode ?: return
+                              if (status in 500..599 || status == 408) {
+                                  val failing = request.url?.toString().orEmpty()
+                                  if (failing.startsWith("http")) {
+                                      val host = try { Uri.parse(failing).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
+                                      if (host in ALLOWED_HOSTS) lastValidTargetUrl = failing
+                                  }
+                                  hasMainFrameErrorForCurrentLoad = true
+                                  runOnUiThread {
+                                      swipeRefresh.isRefreshing = false
+                                      view?.stopLoading()
+                                      view?.loadUrl("about:blank")
+                                      showErrorScreen(
+                                          titleText = "Server Temporarily Unavailable",
+                                          messageText = "Smart Bazaaro abhi busy ya update ho raha hai. Kuch seconds me dubara try karein.",
+                                          codeHint = "HTTP \$status"
+                                      )
+                                      scheduleSplashHide()
+                                  }
+                              }
+                          }
+
+                          override fun onReceivedSslError(
+                              view: WebView?,
+                              handler: SslErrorHandler?,
+                              error: SslError?
+                          ) {
+                              handler?.cancel()
+                              hasMainFrameErrorForCurrentLoad = true
+                              runOnUiThread {
+                                  swipeRefresh.isRefreshing = false
+                                  view?.stopLoading()
+                                  view?.loadUrl("about:blank")
+                                  showErrorScreen(
+                                      titleText = "Connection Not Secure",
+                                      messageText = "Is network par secure connection verify nahi ho paya. Mobile Data ya dusra Wi-Fi try karein.",
+                                      codeHint = "SSL VERIFICATION"
+                                  )
+                                  scheduleSplashHide()
+                              }
                           }
                       }
 
@@ -902,7 +1018,6 @@ jobs:
                               filePathCallback: ValueCallback<Array<Uri>>?,
                               fileChooserParams: FileChooserParams?
                           ): Boolean {
-                              // Release any previous pending callback so <input type="file"> never freezes
                               fileUploadCallback?.onReceiveValue(null)
                               fileUploadCallback = filePathCallback
                               pendingFileChooserParams = fileChooserParams
@@ -923,7 +1038,7 @@ jobs:
                       }
                   }
 
-                  swipeRefresh.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+                  swipeRefresh.setOnChildScrollUpCallback { _, _ -> isShowingError || webView.scrollY > 0 }
                   swipeRefresh.addView(
                       webView,
                       ViewGroup.LayoutParams(
@@ -936,8 +1051,27 @@ jobs:
                       setBackgroundColor(Color.parseColor("#FDF7F7"))
                   }
 
+                  // Content wrapper holds WebView + branded custom Error Screen overlay
+                  val contentFrame = FrameLayout(this)
+                  contentFrame.addView(
+                      swipeRefresh,
+                      FrameLayout.LayoutParams(
+                          FrameLayout.LayoutParams.MATCH_PARENT,
+                          FrameLayout.LayoutParams.MATCH_PARENT
+                      )
+                  )
+                  errorOverlay = buildErrorOverlay()
+                  errorOverlay.visibility = View.GONE
+                  contentFrame.addView(
+                      errorOverlay,
+                      FrameLayout.LayoutParams(
+                          FrameLayout.LayoutParams.MATCH_PARENT,
+                          FrameLayout.LayoutParams.MATCH_PARENT
+                      )
+                  )
+
                   column.addView(statusBarBackdrop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
-                  column.addView(swipeRefresh, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                  column.addView(contentFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
                   column.addView(navBarBackdrop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
 
                   root.addView(
@@ -962,7 +1096,6 @@ jobs:
                   splashShownAt = System.currentTimeMillis()
                   startSplashAnimations()
 
-                  // Apply exact system bar heights (and keyboard lift) dynamically
                   ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
                       val statusTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
                       val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
@@ -976,7 +1109,7 @@ jobs:
 
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                       override fun handleOnBackPressed() {
-                          if (webView.canGoBack()) {
+                          if (!isShowingError && webView.canGoBack()) {
                               webView.goBack()
                           } else {
                               finish()
@@ -984,14 +1117,22 @@ jobs:
                       }
                   })
 
-                  // Hard fallback so splash never lingers on slow internet
                   mainHandler.postDelayed({ dismissSplash() }, SPLASH_MAX_MS)
+                  registerNetworkRecovery()
 
                   val startUrl = resolveLaunchUrl(intent)
-                  webView.loadUrl(startUrl)
+                  lastValidTargetUrl = startUrl
+                  loadUrlSafely(startUrl)
 
                   requestNotifPermIfNeeded()
                   fetchAndInjectFcmToken()
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  if (isShowingError && isNetworkAvailable()) {
+                      triggerAutoRecover()
+                  }
               }
 
               override fun onNewIntent(intent: Intent) {
@@ -999,7 +1140,8 @@ jobs:
                   setIntent(intent)
                   val url = resolveLaunchUrl(intent)
                   if (url != BASE_URL && url != "\$BASE_URL/") {
-                      webView.loadUrl(url)
+                      lastValidTargetUrl = url
+                      loadUrlSafely(url)
                   }
               }
 
@@ -1015,6 +1157,408 @@ jobs:
                   } catch (_: Exception) {
                       "\$BASE_URL/"
                   }
+              }
+
+              private fun loadUrlSafely(url: String) {
+                  val target = if (url.startsWith("http")) url else "\$BASE_URL/"
+                  lastValidTargetUrl = target
+                  if (!isNetworkAvailable()) {
+                      hasMainFrameErrorForCurrentLoad = true
+                      swipeRefresh.isRefreshing = false
+                      webView.stopLoading()
+                      webView.loadUrl("about:blank")
+                      showErrorScreen(
+                          titleText = "No Internet Connection",
+                          messageText = "Internet band lag raha hai. Mobile Data ya Wi-Fi on hote hi Smart Bazaaro khud reload ho jayega.",
+                          codeHint = "OFFLINE"
+                      )
+                      scheduleSplashHide()
+                      return
+                  }
+                  hasMainFrameErrorForCurrentLoad = false
+                  webView.loadUrl(target)
+              }
+
+              private fun handleMainFrameError(view: WebView?, errorCode: Int) {
+                  hasMainFrameErrorForCurrentLoad = true
+                  val (title, msg, codeHint) = classifyWebError(errorCode)
+                  runOnUiThread {
+                      swipeRefresh.isRefreshing = false
+                      view?.stopLoading()
+                      view?.loadUrl("about:blank")
+                      showErrorScreen(title, msg, codeHint)
+                      scheduleSplashHide()
+                  }
+              }
+
+              private fun classifyWebError(errorCode: Int): Triple<String, String, String> {
+                  if (!isNetworkAvailable()) {
+                      return Triple(
+                          "No Internet Connection",
+                          "Internet band lag raha hai. Mobile Data ya Wi-Fi on hote hi Smart Bazaaro khud reload ho jayega.",
+                          "OFFLINE"
+                      )
+                  }
+                  return when (errorCode) {
+                      WebViewClient.ERROR_HOST_LOOKUP -> Triple(
+                          "Website Not Found",
+                          "Smart Bazaaro ka server address nahi mil paya (DNS error). Apna internet connection check karke try karein.",
+                          "DNS ERROR"
+                      )
+                      WebViewClient.ERROR_TIMEOUT -> Triple(
+                          "Connection Timed Out",
+                          "Internet slow hone ke wajah se page load nahi ho paya. Thodi der me dubara Try Again dabayein.",
+                          "TIMEOUT"
+                      )
+                      WebViewClient.ERROR_CONNECT,
+                      WebViewClient.ERROR_PROXY_AUTHENTICATION,
+                      WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> Triple(
+                          "Server Unreachable",
+                          "Abhi Smart Bazaaro server se connect nahi ho pa raha hai. Internet stable hote hi khud reload ho jayega.",
+                          "UNREACHABLE"
+                      )
+                      else -> Triple(
+                          "Unable to Load Page",
+                          "Page load karte waqt dikkat aayi. Internet connection check karke dubara koshish karein.",
+                          "ERR \$errorCode"
+                      )
+                  }
+              }
+
+              private fun isNetworkAvailable(): Boolean {
+                  val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+                  val network = cm.activeNetwork ?: return false
+                  val caps = cm.getNetworkCapabilities(network) ?: return false
+                  return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                      (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                          caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                          caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                          caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))
+              }
+
+              private fun registerNetworkRecovery() {
+                  val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+                  connectivityManager = cm
+                  val cb = object : ConnectivityManager.NetworkCallback() {
+                      override fun onAvailable(network: Network) {
+                          runOnUiThread {
+                              if (isShowingError) triggerAutoRecover()
+                          }
+                      }
+
+                      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                          val hasNet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                          if (hasNet) {
+                              runOnUiThread {
+                                  if (isShowingError) triggerAutoRecover()
+                              }
+                          }
+                      }
+
+                      override fun onLost(network: Network) {
+                          runOnUiThread {
+                              if (isShowingError) {
+                                  setRetryBusy(false)
+                                  setConnectionStatus("Waiting for internet connection…", false)
+                              }
+                          }
+                      }
+                  }
+                  networkCallback = cb
+                  try {
+                      cm.registerDefaultNetworkCallback(cb)
+                  } catch (_: Exception) {
+                  }
+              }
+
+              private fun triggerAutoRecover() {
+                  if (!isShowingError || isAutoRecovering) return
+                  isAutoRecovering = true
+                  setConnectionStatus("Back online! Reloading automatically…", true)
+                  setRetryBusy(true)
+                  autoRecoverRunnable?.let { mainHandler.removeCallbacks(it) }
+                  autoRecoverRunnable = Runnable {
+                      isAutoRecovering = false
+                      if (!isShowingError) return@Runnable
+                      if (isNetworkAvailable()) {
+                          loadUrlSafely(lastValidTargetUrl)
+                      } else {
+                          setRetryBusy(false)
+                          setConnectionStatus("Waiting for internet connection…", false)
+                      }
+                  }.also { mainHandler.postDelayed(it, 650L) }
+              }
+
+              private fun setConnectionStatus(text: String, online: Boolean) {
+                  errorStatusText.text = text
+                  errorStatusText.setTextColor(
+                      if (online) Color.parseColor("#047857") else Color.parseColor("#7F1D1D")
+                  )
+                  errorStatusDot.background = GradientDrawable().apply {
+                      shape = GradientDrawable.OVAL
+                      setColor(if (online) Color.parseColor("#10B981") else Color.parseColor("#CC0A28"))
+                  }
+              }
+
+              private fun setRetryBusy(busy: Boolean) {
+                  errorRetryBtn.isEnabled = !busy
+                  errorRetryBtn.alpha = if (busy) 0.78f else 1f
+                  errorRetryBtn.text = if (busy) "Connecting…" else "Try Again"
+                  errorRetrySpinner.visibility = if (busy) View.VISIBLE else View.GONE
+              }
+
+              private fun showErrorScreen(titleText: String, messageText: String, codeHint: String) {
+                  isShowingError = true
+                  isAutoRecovering = false
+                  swipeRefresh.isEnabled = false
+                  errorTitleView.text = titleText
+                  errorMessageView.text = messageText
+                  if (codeHint.isNotBlank()) {
+                      errorCodeBadge.text = codeHint
+                      errorCodeBadge.visibility = View.VISIBLE
+                  } else {
+                      errorCodeBadge.visibility = View.GONE
+                  }
+                  setRetryBusy(false)
+                  setConnectionStatus(
+                      if (isNetworkAvailable()) "Tap Try Again to reconnect"
+                      else "Waiting for internet — auto-reload enabled",
+                      false
+                  )
+                  if (errorOverlay.visibility != View.VISIBLE) {
+                      errorOverlay.alpha = 0f
+                      errorOverlay.visibility = View.VISIBLE
+                      errorOverlay.animate().alpha(1f).setDuration(220).start()
+                  }
+              }
+
+              private fun hideErrorScreen() {
+                  if (!isShowingError && errorOverlay.visibility == View.GONE) return
+                  isShowingError = false
+                  isAutoRecovering = false
+                  swipeRefresh.isEnabled = true
+                  autoRecoverRunnable?.let { mainHandler.removeCallbacks(it) }
+                  setRetryBusy(false)
+                  errorOverlay.animate()
+                      .alpha(0f)
+                      .setDuration(200)
+                      .withEndAction {
+                          if (!isShowingError) errorOverlay.visibility = View.GONE
+                      }
+                      .start()
+              }
+
+              private fun buildErrorOverlay(): FrameLayout {
+                  val overlay = FrameLayout(this).apply {
+                      background = GradientDrawable(
+                          GradientDrawable.Orientation.TOP_BOTTOM,
+                          intArrayOf(
+                              Color.parseColor("#FFF8F8"),
+                              Color.parseColor("#FDF1F2")
+                          )
+                      )
+                      isClickable = true
+                      isFocusable = true
+                  }
+
+                  val card = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      gravity = Gravity.CENTER_HORIZONTAL
+                      setPadding(dp(28), dp(24), dp(28), dp(24))
+                  }
+
+                  // Branded SB logo inside soft halo ring
+                  val logoWrap = FrameLayout(this)
+                  val softRing = View(this).apply {
+                      background = GradientDrawable().apply {
+                          shape = GradientDrawable.OVAL
+                          setColor(Color.parseColor("#18B83247"))
+                          setStroke(dp(1), Color.parseColor("#33B83247"))
+                      }
+                  }
+                  logoWrap.addView(softRing, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
+
+                  val logoCircle = FrameLayout(this).apply {
+                      background = GradientDrawable().apply {
+                          shape = GradientDrawable.OVAL
+                          setColor(Color.parseColor("#CC0A28"))
+                          setStroke(dp(3), Color.WHITE)
+                      }
+                      elevation = dp(6).toFloat()
+                  }
+                  val logoImg = ImageView(this).apply {
+                      setImageResource(R.drawable.ic_splash_logo)
+                      scaleType = ImageView.ScaleType.FIT_CENTER
+                      setPadding(dp(10), dp(10), dp(10), dp(10))
+                  }
+                  logoCircle.addView(logoImg, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER))
+                  logoWrap.addView(logoCircle, FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER))
+                  card.addView(logoWrap, LinearLayout.LayoutParams(dp(124), dp(124)))
+
+                  val brandLabel = TextView(this).apply {
+                      text = "SMART BAZAARO"
+                      setTextColor(Color.parseColor("#B83247"))
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                      letterSpacing = 0.16f
+                      gravity = Gravity.CENTER
+                  }
+                  card.addView(
+                      brandLabel,
+                      LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(12) }
+                  )
+
+                  errorCodeBadge = TextView(this).apply {
+                      text = "OFFLINE"
+                      setTextColor(Color.parseColor("#9F1239"))
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                      letterSpacing = 0.08f
+                      setPadding(dp(12), dp(4), dp(12), dp(4))
+                      background = GradientDrawable().apply {
+                          cornerRadius = dp(99).toFloat()
+                          setColor(Color.parseColor("#FFE4E6"))
+                          setStroke(dp(1), Color.parseColor("#FECDD3"))
+                      }
+                  }
+                  card.addView(
+                      errorCodeBadge,
+                      LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(10) }
+                  )
+
+                  errorTitleView = TextView(this).apply {
+                      text = "No Internet Connection"
+                      setTextColor(Color.parseColor("#1F2937"))
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                      gravity = Gravity.CENTER
+                  }
+                  card.addView(
+                      errorTitleView,
+                      LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(14) }
+                  )
+
+                  errorMessageView = TextView(this).apply {
+                      text = "Internet band lag raha hai. Mobile Data ya Wi-Fi on hote hi Smart Bazaaro khud reload ho jayega."
+                      setTextColor(Color.parseColor("#6B7280"))
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                      gravity = Gravity.CENTER
+                      setLineSpacing(dp(4).toFloat(), 1f)
+                  }
+                  card.addView(
+                      errorMessageView,
+                      LinearLayout.LayoutParams(
+                          dp(300),
+                          ViewGroup.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(8) }
+                  )
+
+                  // Primary Retry Button
+                  val btnRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER
+                      background = GradientDrawable(
+                          GradientDrawable.Orientation.LEFT_RIGHT,
+                          intArrayOf(
+                              Color.parseColor("#D41132"),
+                              Color.parseColor("#B83247")
+                          )
+                      ).apply { cornerRadius = dp(14).toFloat() }
+                      elevation = dp(4).toFloat()
+                      setPadding(dp(26), dp(13), dp(26), dp(13))
+                      isClickable = true
+                      isFocusable = true
+                  }
+
+                  errorRetrySpinner = ProgressBar(this).apply {
+                      indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
+                      visibility = View.GONE
+                  }
+                  btnRow.addView(
+                      errorRetrySpinner,
+                      LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) }
+                  )
+
+                  errorRetryBtn = TextView(this).apply {
+                      text = "Try Again"
+                      setTextColor(Color.WHITE)
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                      letterSpacing = 0.03f
+                  }
+                  btnRow.addView(errorRetryBtn)
+
+                  btnRow.setOnClickListener {
+                      if (isAutoRecovering) return@setOnClickListener
+                      setRetryBusy(true)
+                      setConnectionStatus("Checking connection…", false)
+                      mainHandler.postDelayed({
+                          if (isNetworkAvailable()) {
+                              loadUrlSafely(lastValidTargetUrl)
+                          } else {
+                              setRetryBusy(false)
+                              setConnectionStatus("Still offline — waiting for network…", false)
+                          }
+                      }, 380L)
+                  }
+
+                  card.addView(
+                      btnRow,
+                      LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(24) }
+                  )
+
+                  // Live auto-reconnect status footer
+                  val statusRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER
+                      setPadding(dp(14), dp(8), dp(14), dp(8))
+                  }
+                  errorStatusDot = View(this).apply {
+                      background = GradientDrawable().apply {
+                          shape = GradientDrawable.OVAL
+                          setColor(Color.parseColor("#CC0A28"))
+                      }
+                  }
+                  statusRow.addView(
+                      errorStatusDot,
+                      LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) }
+                  )
+                  errorStatusText = TextView(this).apply {
+                      text = "Waiting for internet — auto-reload enabled"
+                      setTextColor(Color.parseColor("#7F1D1D"))
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                  }
+                  statusRow.addView(errorStatusText)
+
+                  card.addView(
+                      statusRow,
+                      LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT
+                      ).apply { topMargin = dp(16) }
+                  )
+
+                  overlay.addView(
+                      card,
+                      FrameLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT,
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                          Gravity.CENTER
+                      )
+                  )
+                  return overlay
               }
 
               private fun openExternal(uri: Uri) {
@@ -1374,7 +1918,6 @@ jobs:
                           }
                       } catch (e: GetCredentialCancellationException) {
                           val msg = e.message.orEmpty().lowercase(Locale.ROOT)
-                          // On Vivo Dual Apps / App Clone, Credential Manager can fail with cancellation-like errors
                           if (msg.contains("no credential") || msg.contains("unavailable") ||
                               msg.contains("provider") || msg.contains("error") || msg.contains("failed")
                           ) {
@@ -1385,7 +1928,6 @@ jobs:
                       } catch (_: TimeoutCancellationException) {
                           startLegacyGoogleSignIn()
                       } catch (_: Exception) {
-                          // Any unsupported/clone/play-services issue -> safe classic fallback!
                           startLegacyGoogleSignIn()
                       }
                   }
@@ -1401,7 +1943,7 @@ jobs:
                               .build()
                           val client = GoogleSignIn.getClient(this@MainActivity, gso)
                           legacyGoogleSignInLauncher.launch(client.signInIntent)
-                      } catch (e: Exception) {
+                      } catch (_: Exception) {
                           deliverGoogleResult(
                               null,
                               "Google Sign-In is unavailable in this app mode. Please use Email Sign-In."
@@ -1458,6 +2000,12 @@ jobs:
 
               override fun onDestroy() {
                   mainHandler.removeCallbacksAndMessages(null)
+                  networkCallback?.let { cb ->
+                      try {
+                          connectivityManager?.unregisterNetworkCallback(cb)
+                      } catch (_: Exception) {
+                      }
+                  }
                   if (activeActivityRef?.get() === this) activeActivityRef = null
                   super.onDestroy()
               }
