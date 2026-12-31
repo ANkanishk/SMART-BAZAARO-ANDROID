@@ -1,16 +1,16 @@
-name: Build Smart Bazaaro APK & AAB
+name: Build Smart Bazaaro Android APK & AAB
 
 on:
   push:
-    branches: [main]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      APP_VERSION_CODE: "3"
-      APP_VERSION_NAME: "1.0.2"
+      APP_VERSION_CODE: "4"
+      APP_VERSION_NAME: "1.0.3"
       APP_SITE_URL: "https://www.baazaaro.store"
       WEB_CLIENT_ID: "100101741974-m97d07he45ucfsbcno7iihsvo5ljg48k.apps.googleusercontent.com"
 
@@ -34,1971 +34,22 @@ jobs:
             SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Generate Android Project (v1.0.2 — Final)
+      - name: Generate Android Project (v1.0.3 - Launch Ready)
         run: |
           set -euo pipefail
           rm -rf android-app
           mkdir -p android-app/app/src/main/java/store/baazaaro/app
           mkdir -p android-app/app/src/main/res/drawable
-          mkdir -p android-app/app/src/main/res/drawable-mdpi
-          mkdir -p android-app/app/src/main/res/drawable-hdpi
-          mkdir -p android-app/app/src/main/res/drawable-xhdpi
-          mkdir -p android-app/app/src/main/res/drawable-xxhdpi
-          mkdir -p android-app/app/src/main/res/drawable-xxxhdpi
+          mkdir -p android-app/app/src/main/res/layout
           mkdir -p android-app/app/src/main/res/mipmap-anydpi-v26
-          mkdir -p android-app/app/src/main/res/mipmap-hdpi
-          mkdir -p android-app/app/src/main/res/mipmap-xhdpi
-          mkdir -p android-app/app/src/main/res/mipmap-xxhdpi
-          mkdir -p android-app/app/src/main/res/mipmap-xxxhdpi
           mkdir -p android-app/app/src/main/res/values
-          mkdir -p android-app/app/src/main/res/values-v27
+          mkdir -p android-app/app/src/main/res/values-v29
           mkdir -p android-app/app/src/main/res/values-v31
           mkdir -p android-app/app/src/main/res/xml
 
-          # --- 1. Download real SB logo & SB shopping-bag notification icon ---
-          curl -fsSL "${APP_SITE_URL}/pwa-512x512.png" -o /tmp/sb_logo_raw.png || true
-          curl -fsSL "${APP_SITE_URL}/badge-monochrome.png" -o /tmp/sb_notif_raw.png || true
-
-          if ! python3 -c "import PIL" 2>/dev/null; then
-            python3 -m pip install --break-system-packages --quiet pillow || pip install --quiet pillow || true
-          fi
-
-          python3 - <<'PYEOF'
-          import os
-          from PIL import Image, ImageDraw
-
-          bg_hex = "#CC0A28"
-          bg_rgb = (204, 10, 40, 255)
-
-          def hex_from_rgba(rgba):
-              return "#{:02X}{:02X}{:02X}".format(rgba[0], rgba[1], rgba[2])
-
-          logo_path = "/tmp/sb_logo_raw.png"
-          if os.path.exists(logo_path) and os.path.getsize(logo_path) > 500:
-              src = Image.open(logo_path).convert("RGBA")
-              corner = src.getpixel((4, 4))
-              if corner[3] > 200:
-                  bg_rgb = (corner[0], corner[1], corner[2], 255)
-                  bg_hex = hex_from_rgba(bg_rgb)
-
-              fg = Image.new("RGBA", (432, 432), bg_rgb)
-              inner = int(432 * 0.52)
-              resized = src.resize((inner, inner), Image.LANCZOS)
-              off = (432 - inner) // 2
-              fg.alpha_composite(resized, (off, off))
-              fg.save("android-app/app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png")
-
-              splash = Image.new("RGBA", (512, 512), bg_rgb)
-              s_inner = int(512 * 0.62)
-              s_resized = src.resize((s_inner, s_inner), Image.LANCZOS)
-              s_off = (512 - s_inner) // 2
-              splash.alpha_composite(s_resized, (s_off, s_off))
-              splash.save("android-app/app/src/main/res/drawable-xxxhdpi/ic_splash_logo.png")
-
-              for dname, sz in [("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
-                  sq = Image.new("RGBA", (sz, sz), bg_rgb)
-                  li = int(sz * 0.72)
-                  lr = src.resize((li, li), Image.LANCZOS)
-                  lo = (sz - li) // 2
-                  sq.alpha_composite(lr, (lo, lo))
-                  sq.save(f"android-app/app/src/main/res/{dname}/ic_launcher.png")
-
-                  rd = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
-                  mask = Image.new("L", (sz, sz), 0)
-                  ImageDraw.Draw(mask).ellipse((0, 0, sz - 1, sz - 1), fill=255)
-                  rd.paste(sq, (0, 0), mask)
-                  rd.save(f"android-app/app/src/main/res/{dname}/ic_launcher_round.png")
-          else:
-              open("/tmp/use_vector_launcher", "w").close()
-
-          with open("/tmp/sb_bg_hex.txt", "w") as f:
-              f.write(bg_hex)
-
-          notif_path = "/tmp/sb_notif_raw.png"
-          if os.path.exists(notif_path) and os.path.getsize(notif_path) > 200:
-              ns = Image.open(notif_path).convert("RGBA")
-              px = ns.load()
-              w, h = ns.size
-              has_transparent = any(px[x, y][3] < 200 for x in range(0, w, 4) for y in range(0, h, 4))
-              out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-              opx = out.load()
-              for y in range(h):
-                  for x in range(w):
-                      r, g, b, a = px[x, y]
-                      if has_transparent:
-                          if a > 25:
-                              opx[x, y] = (255, 255, 255, a)
-                      else:
-                          lum = int(0.299 * r + 0.587 * g + 0.114 * b)
-                          if lum > 40:
-                              opx[x, y] = (255, 255, 255, min(255, int((lum - 40) * 1.35)))
-              for dname, sz in [
-                  ("drawable-mdpi", 24),
-                  ("drawable-hdpi", 36),
-                  ("drawable-xhdpi", 48),
-                  ("drawable-xxhdpi", 72),
-                  ("drawable-xxxhdpi", 96),
-              ]:
-                  out.resize((sz, sz), Image.LANCZOS).save(
-                      f"android-app/app/src/main/res/{dname}/ic_notification.png"
-                  )
-          else:
-              open("/tmp/use_vector_notif", "w").close()
-          PYEOF
-
-          BG_HEX=$(cat /tmp/sb_bg_hex.txt 2>/dev/null || echo "#CC0A28")
-
-          cat > android-app/app/src/main/res/drawable/ic_launcher_background.xml <<EOF
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path
-                  android:fillColor="${BG_HEX}"
-                  android:pathData="M0,0h108v108h-108z" />
-          </vector>
-          EOF
-
-          if [ -f /tmp/use_vector_launcher ]; then
-            cat > android-app/app/src/main/res/drawable/ic_launcher_foreground.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp"
-              android:height="108dp"
-              android:viewportWidth="108"
-              android:viewportHeight="108">
-              <path
-                  android:fillColor="#FFFFFF"
-                  android:pathData="M48,38h-10c-4.5,0 -7.5,2.7 -7.5,6.6c0,4 2.8,5.8 7.1,6.9l3.2,0.8c2.2,0.6 3.1,1.3 3.1,2.6c0,1.5 -1.4,2.5 -3.7,2.5c-2.5,0 -4.2,-1.1 -4.7,-3.1l-5.6,1.2c0.8,4.4 4.4,7 10.2,7c5.8,0 9.6,-3 9.6,-7.7c0,-4.1 -2.5,-6.2 -7.2,-7.4l-3.1,-0.8c-2.1,-0.5 -3,-1.2 -3,-2.4c0,-1.3 1.2,-2.2 3.1,-2.2c2.1,0 3.5,0.9 4.1,2.5l5.4,-1.3C48.5,41 48.2,39.4 48,38z" />
-              <path
-                  android:fillColor="#FFFFFF"
-                  android:pathData="M56,38v24h11.5c5.8,0 9.3,-2.8 9.3,-7.1c0,-3 -1.7,-5.1 -4.4,-5.8c2.1,-0.8 3.4,-2.6 3.4,-5.1c0,-3.7 -3,-6 -8.4,-6H56zM61.8,42.7h4.7c2.2,0 3.5,0.9 3.5,2.4c0,1.6 -1.3,2.5 -3.5,2.5h-4.7V42.7zM61.8,52h5.2c2.4,0 3.9,1 3.9,2.7c0,1.7 -1.5,2.7 -3.9,2.7h-5.2V52z" />
-          </vector>
-          EOF
-            cp android-app/app/src/main/res/drawable/ic_launcher_foreground.xml android-app/app/src/main/res/drawable/ic_splash_logo.xml
-          fi
-
-          if [ -f /tmp/use_vector_notif ]; then
-            cat > android-app/app/src/main/res/drawable/ic_notification.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="24dp"
-              android:height="24dp"
-              android:viewportWidth="24"
-              android:viewportHeight="24">
-              <path
-                  android:fillColor="#FFFFFF"
-                  android:pathData="M18,6h-2c0,-2.21 -1.79,-4 -4,-4S8,3.79 8,6H6c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2zM12,4c1.1,0 2,0.9 2,2h-4c0,-1.1 0.9,-2 2,-2z" />
-          </vector>
-          EOF
-          fi
-
-          cat > android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@drawable/ic_launcher_background" />
-              <foreground android:drawable="@drawable/ic_launcher_foreground" />
-          </adaptive-icon>
-          EOF
-
-          cp android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml \
-             android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-
-          # --- 2. FileProvider paths for Camera + Gallery uploads ---
-          cat > android-app/app/src/main/res/xml/file_paths.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths>
-              <cache-path name="camera_images" path="camera/" />
-              <external-cache-path name="ext_camera_images" path="camera/" />
-          </paths>
-          EOF
-
-          # --- 3. Firebase FCM config (smart-bazaaro) + Auth WEB_CLIENT_ID (unchanged!) ---
-          cat > android-app/app/src/main/res/values/firebase_fcm.xml <<EOF
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="gcm_defaultSenderId" translatable="false">52305526559</string>
-              <string name="google_app_id" translatable="false">1:52305526559:android:54ada326a554de03517a2a</string>
-              <string name="google_api_key" translatable="false">AIzaSyDqh1jqS2gTAo_QCESSWZ2KXrlxKwinY-A</string>
-              <string name="google_storage_bucket" translatable="false">smart-bazaaro.firebasestorage.app</string>
-              <string name="project_id" translatable="false">smart-bazaaro</string>
-              <string name="default_web_client_id" translatable="false">${WEB_CLIENT_ID}</string>
-          </resources>
-          EOF
-
-          cat > android-app/app/src/main/res/values/strings.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">Smart Bazaaro</string>
-          </resources>
-          EOF
-
-          cat > android-app/app/src/main/res/values/colors.xml <<EOF
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <color name="sb_crimson">#B83247</color>
-              <color name="sb_brand_red">${BG_HEX}</color>
-              <color name="sb_surface">#FDF7F7</color>
-          </resources>
-          EOF
-
-          # --- 4. Themes with matching crimson status bar (Android 7–16) ---
-          cat > android-app/app/src/main/res/values/themes.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="Theme.SmartBazaaro" parent="Theme.AppCompat.Light.NoActionBar">
-                  <item name="colorPrimary">@color/sb_crimson</item>
-                  <item name="colorPrimaryDark">@color/sb_crimson</item>
-                  <item name="colorAccent">@color/sb_brand_red</item>
-                  <item name="android:windowBackground">@color/sb_surface</item>
-                  <item name="android:statusBarColor">@color/sb_crimson</item>
-                  <item name="android:windowLightStatusBar">false</item>
-                  <item name="android:navigationBarColor">@color/sb_surface</item>
-              </style>
-
-              <style name="Theme.SmartBazaaro.Starting" parent="Theme.SplashScreen">
-                  <item name="windowSplashScreenBackground">@color/sb_brand_red</item>
-                  <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-                  <item name="postSplashScreenTheme">@style/Theme.SmartBazaaro</item>
-              </style>
-          </resources>
-          EOF
-
-          cat > android-app/app/src/main/res/values-v27/themes.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="Theme.SmartBazaaro" parent="Theme.AppCompat.Light.NoActionBar">
-                  <item name="colorPrimary">@color/sb_crimson</item>
-                  <item name="colorPrimaryDark">@color/sb_crimson</item>
-                  <item name="colorAccent">@color/sb_brand_red</item>
-                  <item name="android:windowBackground">@color/sb_surface</item>
-                  <item name="android:statusBarColor">@color/sb_crimson</item>
-                  <item name="android:windowLightStatusBar">false</item>
-                  <item name="android:navigationBarColor">@color/sb_surface</item>
-                  <item name="android:windowLightNavigationBar">true</item>
-              </style>
-          </resources>
-          EOF
-
-          cat > android-app/app/src/main/res/values-v31/themes.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="Theme.SmartBazaaro.Starting" parent="Theme.SplashScreen">
-                  <item name="windowSplashScreenBackground">@color/sb_brand_red</item>
-                  <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-                  <item name="windowSplashScreenIconBackgroundColor">@color/sb_brand_red</item>
-                  <item name="postSplashScreenTheme">@style/Theme.SmartBazaaro</item>
-              </style>
-          </resources>
-          EOF
-
-          # --- 5. AndroidManifest.xml (Camera + FileProvider + FCM + Deep Links) ---
-          cat > android-app/app/src/main/AndroidManifest.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.VIBRATE" />
-              <uses-permission android:name="android.permission.WAKE_LOCK" />
-              <uses-permission android:name="android.permission.CAMERA" />
-
-              <uses-feature android:name="android.hardware.camera" android:required="false" />
-              <uses-feature android:name="android.hardware.location.gps" android:required="false" />
-
-              <queries>
-                  <intent>
-                      <action android:name="android.media.action.IMAGE_CAPTURE" />
-                  </intent>
-                  <intent>
-                      <action android:name="android.intent.action.GET_CONTENT" />
-                      <data android:mimeType="image/*" />
-                  </intent>
-              </queries>
-
-              <application
-                  android:allowBackup="true"
-                  android:icon="@mipmap/ic_launcher"
-                  android:roundIcon="@mipmap/ic_launcher_round"
-                  android:label="@string/app_name"
-                  android:supportsRtl="true"
-                  android:theme="@style/Theme.SmartBazaaro"
-                  android:usesCleartextTraffic="false">
-
-                  <meta-data
-                      android:name="com.google.firebase.messaging.default_notification_icon"
-                      android:resource="@drawable/ic_notification" />
-                  <meta-data
-                      android:name="com.google.firebase.messaging.default_notification_color"
-                      android:resource="@color/sb_crimson" />
-                  <meta-data
-                      android:name="com.google.firebase.messaging.default_notification_channel_id"
-                      android:value="smart_bazaaro_orders" />
-
-                  <provider
-                      android:name="androidx.core.content.FileProvider"
-                      android:authorities="${applicationId}.fileprovider"
-                      android:exported="false"
-                      android:grantUriPermissions="true">
-                      <meta-data
-                          android:name="android.support.FILE_PROVIDER_PATHS"
-                          android:resource="@xml/file_paths" />
-                  </provider>
-
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:launchMode="singleTop"
-                      android:theme="@style/Theme.SmartBazaaro.Starting"
-                      android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
-                      android:windowSoftInputMode="adjustResize">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                      <intent-filter android:autoVerify="true">
-                          <action android:name="android.intent.action.VIEW" />
-                          <category android:name="android.intent.category.DEFAULT" />
-                          <category android:name="android.intent.category.BROWSABLE" />
-                          <data android:scheme="https" android:host="www.baazaaro.store" />
-                          <data android:scheme="https" android:host="baazaaro.store" />
-                      </intent-filter>
-                  </activity>
-
-                  <service
-                      android:name=".SmartBazaaroMessagingService"
-                      android:exported="false">
-                      <intent-filter>
-                          <action android:name="com.google.firebase.MESSAGING_EVENT" />
-                      </intent-filter>
-                  </service>
-
-              </application>
-          </manifest>
-          EOF
-
-          # --- 6. SmartBazaaroMessagingService.kt (SB Icon + Action Buttons!) ---
-          cat > android-app/app/src/main/java/store/baazaaro/app/SmartBazaaroMessagingService.kt <<'EOF'
-          package store.baazaaro.app
-
-          import android.app.NotificationChannel
-          import android.app.NotificationManager
-          import android.app.PendingIntent
-          import android.content.Context
-          import android.content.Intent
-          import android.graphics.Bitmap
-          import android.graphics.BitmapFactory
-          import android.graphics.Color
-          import android.media.AudioAttributes
-          import android.media.RingtoneManager
-          import android.net.Uri
-          import android.os.Build
-          import androidx.core.app.NotificationCompat
-          import com.google.firebase.messaging.FirebaseMessagingService
-          import com.google.firebase.messaging.RemoteMessage
-          import java.net.HttpURLConnection
-          import java.net.URL
-
-          class SmartBazaaroMessagingService : FirebaseMessagingService() {
-
-              companion object {
-                  const val CHANNEL_ORDERS = "smart_bazaaro_orders"
-                  const val CHANNEL_RIDER = "smart_bazaaro_rider_alerts"
-                  const val EXTRA_TARGET_URL = "target_url"
-
-                  fun ensureChannels(context: Context) {
-                      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-                      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-                      if (nm.getNotificationChannel(CHANNEL_ORDERS) == null) {
-                          val ch = NotificationChannel(
-                              CHANNEL_ORDERS,
-                              "Orders & Offers",
-                              NotificationManager.IMPORTANCE_HIGH
-                          ).apply {
-                              description = "Order updates, live tracking and special offers"
-                              enableLights(true)
-                              lightColor = Color.parseColor("#B83247")
-                              enableVibration(true)
-                              vibrationPattern = longArrayOf(0, 220, 120, 220)
-                              setShowBadge(true)
-                          }
-                          nm.createNotificationChannel(ch)
-                      }
-
-                      if (nm.getNotificationChannel(CHANNEL_RIDER) == null) {
-                          val ringUri: Uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                              ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                          val ch = NotificationChannel(
-                              CHANNEL_RIDER,
-                              "Rider Order Alerts",
-                              NotificationManager.IMPORTANCE_HIGH
-                          ).apply {
-                              description = "Urgent incoming delivery order alerts"
-                              enableLights(true)
-                              lightColor = Color.parseColor("#CC0A28")
-                              enableVibration(true)
-                              vibrationPattern = longArrayOf(0, 500, 180, 500, 180, 700)
-                              setShowBadge(true)
-                              setSound(
-                                  ringUri,
-                                  AudioAttributes.Builder()
-                                      .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                                      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                      .build()
-                              )
-                          }
-                          nm.createNotificationChannel(ch)
-                      }
-                  }
-              }
-
-              override fun onNewToken(token: String) {
-                  super.onNewToken(token)
-                  getSharedPreferences("sb_prefs", Context.MODE_PRIVATE)
-                      .edit()
-                      .putString("fcm_token", token)
-                      .apply()
-                  MainActivity.pushTokenToActiveWebView(token)
-              }
-
-              override fun onMessageReceived(message: RemoteMessage) {
-                  super.onMessageReceived(message)
-                  ensureChannels(this)
-
-                  val data = message.data
-                  val type = data["type"].orEmpty()
-                  val title = data["title"]?.takeIf { it.isNotBlank() }
-                      ?: message.notification?.title
-                      ?: "Smart Bazaaro"
-                  val body = data["body"]?.takeIf { it.isNotBlank() }
-                      ?: message.notification?.body
-                      ?: "Open Smart Bazaaro for the latest update."
-                  val targetUrl = data["url"]?.takeIf { it.isNotBlank() } ?: "/"
-                  val imageUrl = data["image"]?.takeIf { it.isNotBlank() }
-                      ?: message.notification?.imageUrl?.toString()
-                  val orderId = data["orderId"].orEmpty()
-                  val tag = data["tag"]?.takeIf { it.isNotBlank() }
-                  val channelId = if (data["channel_id"] == CHANNEL_RIDER || type == "rider_ring") {
-                      CHANNEL_RIDER
-                  } else {
-                      CHANNEL_ORDERS
-                  }
-
-                  val notifId = ((tag ?: "$orderId-$type").hashCode() and 0x7FFFFFFF).let {
-                      if (it == 0) (System.currentTimeMillis() and 0x7FFFFFFF).toInt() else it
-                  }
-
-                  fun openIntent(url: String, reqCode: Int): PendingIntent {
-                      val intent = Intent(this, MainActivity::class.java).apply {
-                          flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                          putExtra(EXTRA_TARGET_URL, url)
-                      }
-                      return PendingIntent.getActivity(
-                          this,
-                          reqCode,
-                          intent,
-                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                      )
-                  }
-
-                  val builder = NotificationCompat.Builder(this, channelId)
-                      .setSmallIcon(R.drawable.ic_notification)
-                      .setColor(Color.parseColor("#B83247"))
-                      .setContentTitle(title)
-                      .setContentText(body)
-                      .setAutoCancel(true)
-                      .setPriority(NotificationCompat.PRIORITY_HIGH)
-                      .setCategory(
-                          if (type == "rider_ring") NotificationCompat.CATEGORY_CALL
-                          else NotificationCompat.CATEGORY_MESSAGE
-                      )
-                      .setContentIntent(openIntent(targetUrl, notifId))
-                      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-
-                  if (type == "rider_ring") {
-                      builder.setVibrate(longArrayOf(0, 500, 180, 500, 180, 700))
-                  }
-
-                  if (!imageUrl.isNullOrBlank() && imageUrl.startsWith("https://")) {
-                      fetchBitmap(imageUrl)?.let { bmp ->
-                          builder.setLargeIcon(bmp)
-                          builder.setStyle(
-                              NotificationCompat.BigPictureStyle()
-                                  .bigPicture(bmp)
-                                  .bigLargeIcon(null as Bitmap?)
-                                  .setSummaryText(body)
-                          )
-                      }
-                  }
-
-                  val primaryLabel = data["action_label"]?.takeIf { it.isNotBlank() }
-                      ?: when {
-                          type == "rider_ring" -> "Accept Order"
-                          type == "admin_alert" -> "Open Order"
-                          orderId.isNotBlank() || type == "live_order_track" || type == "order_update" -> "Track Order"
-                          else -> "Shop Now"
-                      }
-                  val primaryUrl = data["action_url"]?.takeIf { it.isNotBlank() }
-                      ?: if (type == "rider_ring") data["acceptUrl"]?.takeIf { it.isNotBlank() } ?: targetUrl
-                      else targetUrl
-                  builder.addAction(0, primaryLabel, openIntent(primaryUrl, notifId + 1))
-
-                  val secondaryLabel = data["secondary_action_label"]?.takeIf { it.isNotBlank() }
-                  val secondaryUrl = data["secondary_action_url"]?.takeIf { it.isNotBlank() }
-                  if (!secondaryLabel.isNullOrBlank() && !secondaryUrl.isNullOrBlank()) {
-                      builder.addAction(0, secondaryLabel, openIntent(secondaryUrl, notifId + 2))
-                  }
-
-                  val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                  nm.notify(notifId, builder.build())
-              }
-
-              private fun fetchBitmap(urlStr: String): Bitmap? {
-                  return try {
-                      val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                          connectTimeout = 5000
-                          readTimeout = 5000
-                          instanceFollowRedirects = true
-                          doInput = true
-                      }
-                      conn.connect()
-                      if (conn.responseCode in 200..299) {
-                          conn.inputStream.use { BitmapFactory.decodeStream(it) }
-                      } else null
-                  } catch (_: Exception) {
-                      null
-                  }
-              }
-          }
-          EOF
-
-          # --- 7. MainActivity.kt (SIGN_IN_CANCELLED fixed to 12501 + All Features) ---
-          cat > android-app/app/src/main/java/store/baazaaro/app/MainActivity.kt <<EOF
-          package store.baazaaro.app
-
-          import android.Manifest
-          import android.animation.AnimatorSet
-          import android.animation.ObjectAnimator
-          import android.annotation.SuppressLint
-          import android.app.Activity
-          import android.content.ActivityNotFoundException
-          import android.content.Context
-          import android.content.Intent
-          import android.content.pm.PackageManager
-          import android.content.res.ColorStateList
-          import android.graphics.Bitmap
-          import android.graphics.Color
-          import android.graphics.Typeface
-          import android.graphics.drawable.GradientDrawable
-          import android.net.ConnectivityManager
-          import android.net.Network
-          import android.net.NetworkCapabilities
-          import android.net.Uri
-          import android.net.http.SslError
-          import android.os.Build
-          import android.os.Bundle
-          import android.os.Handler
-          import android.os.Looper
-          import android.provider.MediaStore
-          import android.provider.Settings
-          import android.util.TypedValue
-          import android.view.Gravity
-          import android.view.View
-          import android.view.ViewGroup
-          import android.view.animation.AccelerateDecelerateInterpolator
-          import android.view.animation.OvershootInterpolator
-          import android.webkit.CookieManager
-          import android.webkit.GeolocationPermissions
-          import android.webkit.JavascriptInterface
-          import android.webkit.SslErrorHandler
-          import android.webkit.ValueCallback
-          import android.webkit.WebChromeClient
-          import android.webkit.WebResourceError
-          import android.webkit.WebResourceRequest
-          import android.webkit.WebResourceResponse
-          import android.webkit.WebSettings
-          import android.webkit.WebView
-          import android.webkit.WebViewClient
-          import android.widget.FrameLayout
-          import android.widget.ImageView
-          import android.widget.LinearLayout
-          import android.widget.ProgressBar
-          import android.widget.TextView
-          import android.widget.Toast
-          import androidx.activity.OnBackPressedCallback
-          import androidx.activity.result.contract.ActivityResultContracts
-          import androidx.appcompat.app.AppCompatActivity
-          import androidx.core.content.ContextCompat
-          import androidx.core.content.FileProvider
-          import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-          import androidx.core.view.ViewCompat
-          import androidx.core.view.WindowCompat
-          import androidx.core.view.WindowInsetsCompat
-          import androidx.core.view.WindowInsetsControllerCompat
-          import androidx.credentials.CredentialManager
-          import androidx.credentials.CustomCredential
-          import androidx.credentials.GetCredentialRequest
-          import androidx.credentials.exceptions.GetCredentialCancellationException
-          import androidx.lifecycle.lifecycleScope
-          import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-          import com.google.android.gms.auth.api.signin.GoogleSignIn
-          import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-          import com.google.android.gms.common.api.ApiException
-          import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-          import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-          import com.google.firebase.messaging.FirebaseMessaging
-          import kotlinx.coroutines.TimeoutCancellationException
-          import kotlinx.coroutines.launch
-          import kotlinx.coroutines.withTimeout
-          import org.json.JSONObject
-          import java.io.File
-          import java.lang.ref.WeakReference
-          import java.text.SimpleDateFormat
-          import java.util.Date
-          import java.util.Locale
-          import java.util.concurrent.atomic.AtomicBoolean
-
-          class MainActivity : AppCompatActivity() {
-
-              companion object {
-                  private const val BASE_URL = "${APP_SITE_URL}"
-                  private const val WEB_CLIENT_ID = "${WEB_CLIENT_ID}"
-                  private val ALLOWED_HOSTS = setOf("baazaaro.store", "www.baazaaro.store")
-                  private const val GOOGLE_TIMEOUT_MS = 24_000L
-                  private const val CRED_MGR_TIMEOUT_MS = 10_000L
-                  private const val SPLASH_MIN_MS = 1150L
-                  private const val SPLASH_MAX_MS = 2900L
-
-                  private var activeActivityRef: WeakReference<MainActivity>? = null
-
-                  fun pushTokenToActiveWebView(token: String) {
-                      activeActivityRef?.get()?.runOnUiThread {
-                          activeActivityRef?.get()?.injectFcmToken(token)
-                      }
-                  }
-              }
-
-              private lateinit var webView: WebView
-              private lateinit var swipeRefresh: SwipeRefreshLayout
-              private lateinit var splashOverlay: FrameLayout
-              private lateinit var errorOverlay: FrameLayout
-              private lateinit var errorTitleView: TextView
-              private lateinit var errorMessageView: TextView
-              private lateinit var errorStatusDot: View
-              private lateinit var errorStatusText: TextView
-              private lateinit var errorCodeBadge: TextView
-              private lateinit var errorRetryBtn: TextView
-              private lateinit var errorRetrySpinner: ProgressBar
-              private lateinit var statusBarBackdrop: View
-              private lateinit var navBarBackdrop: View
-
-              private var splashDismissed = false
-              private var splashShownAt = 0L
-              private val mainHandler = Handler(Looper.getMainLooper())
-
-              private var connectivityManager: ConnectivityManager? = null
-              private var networkCallback: ConnectivityManager.NetworkCallback? = null
-              private var isShowingError = false
-              private var hasMainFrameErrorForCurrentLoad = false
-              private var isAutoRecovering = false
-              private var lastValidTargetUrl: String = "\$BASE_URL/"
-              private var autoRecoverRunnable: Runnable? = null
-
-              private val googleSignInInFlight = AtomicBoolean(false)
-              private var googleTimeoutRunnable: Runnable? = null
-
-              private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
-              private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
-              private var pendingCameraUri: Uri? = null
-              private var pendingGeoCallback: GeolocationPermissions.Callback? = null
-              private var pendingGeoOrigin: String? = null
-
-              private val notifPermLauncher = registerForActivityResult(
-                  ActivityResultContracts.RequestPermission()
-              ) { _ -> fetchAndInjectFcmToken() }
-
-              private val geoPermLauncher = registerForActivityResult(
-                  ActivityResultContracts.RequestMultiplePermissions()
-              ) { result ->
-                  val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                      result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-                  pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
-                  pendingGeoCallback = null
-                  pendingGeoOrigin = null
-              }
-
-              private val cameraPermLauncher = registerForActivityResult(
-                  ActivityResultContracts.RequestPermission()
-              ) { _ ->
-                  launchFileChooserNow(pendingFileChooserParams)
-              }
-
-              private val fileChooserLauncher = registerForActivityResult(
-                  ActivityResultContracts.StartActivityForResult()
-              ) { result ->
-                  val cb = fileUploadCallback
-                  fileUploadCallback = null
-                  pendingFileChooserParams = null
-
-                  if (cb == null) return@registerForActivityResult
-
-                  val uris = mutableListOf<Uri>()
-                  if (result.resultCode == Activity.RESULT_OK) {
-                      val data = result.data
-                      val clip = data?.clipData
-                      if (clip != null && clip.itemCount > 0) {
-                          for (i in 0 until clip.itemCount) {
-                              clip.getItemAt(i)?.uri?.let { uris.add(it) }
-                          }
-                      } else if (data?.data != null) {
-                          uris.add(data.data!!)
-                      } else if (pendingCameraUri != null) {
-                          uris.add(pendingCameraUri!!)
-                      }
-                  }
-                  pendingCameraUri = null
-                  cb.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
-              }
-
-              private val legacyGoogleSignInLauncher = registerForActivityResult(
-                  ActivityResultContracts.StartActivityForResult()
-              ) { result ->
-                  val data = result.data
-                  if (data == null) {
-                      deliverGoogleResult(null, "Google sign-in was cancelled.")
-                      return@registerForActivityResult
-                  }
-                  try {
-                      val task = GoogleSignIn.getSignedInAccountFromIntent(data)
-                      val account = task.getResult(ApiException::class.java)
-                      val idToken = account?.idToken
-                      if (!idToken.isNullOrBlank()) {
-                          deliverGoogleResult(idToken, null)
-                      } else {
-                          deliverGoogleResult(null, "Google account did not return a sign-in token.")
-                      }
-                  } catch (e: ApiException) {
-                      if (e.statusCode == 12501) {
-                          deliverGoogleResult(null, "Google sign-in was cancelled.")
-                      } else {
-                          deliverGoogleResult(null, "Google sign-in failed (code \${e.statusCode}). Please try again.")
-                      }
-                  } catch (e: Exception) {
-                      deliverGoogleResult(null, e.message ?: "Google sign-in failed. Please try again.")
-                  }
-              }
-
-              @SuppressLint("SetJavaScriptEnabled")
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  val systemSplash = installSplashScreen()
-                  systemSplash.setKeepOnScreenCondition { false }
-                  super.onCreate(savedInstanceState)
-
-                  activeActivityRef = WeakReference(this)
-                  SmartBazaaroMessagingService.ensureChannels(this)
-
-                  WindowCompat.setDecorFitsSystemWindows(window, false)
-                  @Suppress("DEPRECATION")
-                  window.statusBarColor = Color.parseColor("#B83247")
-                  @Suppress("DEPRECATION")
-                  window.navigationBarColor = Color.parseColor("#FDF7F7")
-                  WindowInsetsControllerCompat(window, window.decorView).apply {
-                      isAppearanceLightStatusBars = false
-                      isAppearanceLightNavigationBars = true
-                  }
-
-                  val root = FrameLayout(this).apply {
-                      setBackgroundColor(Color.parseColor("#FDF7F7"))
-                  }
-
-                  val column = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                  }
-
-                  statusBarBackdrop = View(this).apply {
-                      setBackgroundColor(Color.parseColor("#B83247"))
-                  }
-
-                  swipeRefresh = SwipeRefreshLayout(this).apply {
-                      setColorSchemeColors(Color.parseColor("#CC0A28"), Color.parseColor("#B83247"))
-                      setOnRefreshListener { loadUrlSafely(lastValidTargetUrl) }
-                  }
-
-                  webView = WebView(this).apply {
-                      setBackgroundColor(Color.parseColor("#FDF7F7"))
-                      overScrollMode = View.OVER_SCROLL_NEVER
-                      settings.apply {
-                          javaScriptEnabled = true
-                          domStorageEnabled = true
-                          databaseEnabled = true
-                          allowFileAccess = true
-                          allowContentAccess = true
-                          setGeolocationEnabled(true)
-                          useWideViewPort = true
-                          loadWithOverviewMode = true
-                          mediaPlaybackRequiresUserGesture = false
-                          mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                          cacheMode = WebSettings.LOAD_DEFAULT
-                          setSupportZoom(false)
-                          builtInZoomControls = false
-                          displayZoomControls = false
-                          userAgentString = "\${userAgentString} SmartBazaaroAPK/1.0.2"
-                      }
-
-                      val wv = this
-                      CookieManager.getInstance().setAcceptCookie(true)
-                      CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
-                      addJavascriptInterface(NativeBridge(), "SmartBazaaroNative")
-
-                      webViewClient = object : WebViewClient() {
-                          override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                              val uri = request?.url ?: return false
-                              val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
-                              if (scheme == "http" || scheme == "https") {
-                                  val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
-                                  if (host in ALLOWED_HOSTS) return false
-                                  openExternal(uri)
-                                  return true
-                              }
-                              openExternal(uri)
-                              return true
-                          }
-
-                          override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                              super.onPageStarted(view, url, favicon)
-                              val clean = url.orEmpty()
-                              if (clean.startsWith("http")) {
-                                  val host = try { Uri.parse(clean).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
-                                  if (host in ALLOWED_HOSTS) {
-                                      lastValidTargetUrl = clean
-                                      hasMainFrameErrorForCurrentLoad = false
-                                  }
-                              }
-                          }
-
-                          override fun onPageFinished(view: WebView?, url: String?) {
-                              super.onPageFinished(view, url)
-                              swipeRefresh.isRefreshing = false
-                              val clean = url.orEmpty()
-                              val isRealPage = clean.startsWith("http") && !clean.startsWith("about:") && !clean.startsWith("data:")
-                              if (isRealPage && !hasMainFrameErrorForCurrentLoad) {
-                                  hideErrorScreen()
-                                  val saved = getSharedPreferences("sb_prefs", Context.MODE_PRIVATE)
-                                      .getString("fcm_token", null)
-                                  if (!saved.isNullOrBlank()) injectFcmToken(saved)
-                              }
-                              scheduleSplashHide()
-                          }
-
-                          override fun onReceivedError(
-                              view: WebView?,
-                              request: WebResourceRequest?,
-                              error: WebResourceError?
-                          ) {
-                              if (request?.isForMainFrame != true) return
-                              val failing = request.url?.toString().orEmpty()
-                              if (failing.startsWith("http")) {
-                                  val host = try { Uri.parse(failing).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
-                                  if (host in ALLOWED_HOSTS) lastValidTargetUrl = failing
-                              }
-                              val code = error?.errorCode ?: WebViewClient.ERROR_UNKNOWN
-                              handleMainFrameError(view, code)
-                          }
-
-                          @Suppress("DEPRECATION")
-                          override fun onReceivedError(
-                              view: WebView?,
-                              errorCode: Int,
-                              description: String?,
-                              failingUrl: String?
-                          ) {
-                              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) return
-                              if (!failingUrl.isNullOrBlank() && failingUrl.startsWith("http")) {
-                                  val host = try { Uri.parse(failingUrl).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
-                                  if (host in ALLOWED_HOSTS) lastValidTargetUrl = failingUrl
-                              }
-                              handleMainFrameError(view, errorCode)
-                          }
-
-                          override fun onReceivedHttpError(
-                              view: WebView?,
-                              request: WebResourceRequest?,
-                              errorResponse: WebResourceResponse?
-                          ) {
-                              if (request?.isForMainFrame != true) return
-                              val status = errorResponse?.statusCode ?: return
-                              if (status in 500..599 || status == 408) {
-                                  val failing = request.url?.toString().orEmpty()
-                                  if (failing.startsWith("http")) {
-                                      val host = try { Uri.parse(failing).host?.lowercase(Locale.ROOT).orEmpty() } catch (_: Exception) { "" }
-                                      if (host in ALLOWED_HOSTS) lastValidTargetUrl = failing
-                                  }
-                                  hasMainFrameErrorForCurrentLoad = true
-                                  runOnUiThread {
-                                      swipeRefresh.isRefreshing = false
-                                      view?.stopLoading()
-                                      view?.loadUrl("about:blank")
-                                      showErrorScreen(
-                                          titleText = "Server Temporarily Unavailable",
-                                          messageText = "Smart Bazaaro abhi busy ya update ho raha hai. Kuch seconds me dubara try karein.",
-                                          codeHint = "HTTP \$status"
-                                      )
-                                      scheduleSplashHide()
-                                  }
-                              }
-                          }
-
-                          override fun onReceivedSslError(
-                              view: WebView?,
-                              handler: SslErrorHandler?,
-                              error: SslError?
-                          ) {
-                              handler?.cancel()
-                              hasMainFrameErrorForCurrentLoad = true
-                              runOnUiThread {
-                                  swipeRefresh.isRefreshing = false
-                                  view?.stopLoading()
-                                  view?.loadUrl("about:blank")
-                                  showErrorScreen(
-                                      titleText = "Connection Not Secure",
-                                      messageText = "Is network par secure connection verify nahi ho paya. Mobile Data ya dusra Wi-Fi try karein.",
-                                      codeHint = "SSL VERIFICATION"
-                                  )
-                                  scheduleSplashHide()
-                              }
-                          }
-                      }
-
-                      webChromeClient = object : WebChromeClient() {
-                          override fun onGeolocationPermissionsShowPrompt(
-                              origin: String?,
-                              callback: GeolocationPermissions.Callback?
-                          ) {
-                              val fine = ContextCompat.checkSelfPermission(
-                                  this@MainActivity,
-                                  Manifest.permission.ACCESS_FINE_LOCATION
-                              ) == PackageManager.PERMISSION_GRANTED
-                              val coarse = ContextCompat.checkSelfPermission(
-                                  this@MainActivity,
-                                  Manifest.permission.ACCESS_COARSE_LOCATION
-                              ) == PackageManager.PERMISSION_GRANTED
-                              if (fine || coarse) {
-                                  callback?.invoke(origin, true, false)
-                              } else {
-                                  pendingGeoOrigin = origin
-                                  pendingGeoCallback = callback
-                                  geoPermLauncher.launch(
-                                      arrayOf(
-                                          Manifest.permission.ACCESS_FINE_LOCATION,
-                                          Manifest.permission.ACCESS_COARSE_LOCATION
-                                      )
-                                  )
-                              }
-                          }
-
-                          override fun onShowFileChooser(
-                              webView: WebView?,
-                              filePathCallback: ValueCallback<Array<Uri>>?,
-                              fileChooserParams: FileChooserParams?
-                          ): Boolean {
-                              fileUploadCallback?.onReceiveValue(null)
-                              fileUploadCallback = filePathCallback
-                              pendingFileChooserParams = fileChooserParams
-
-                              val wantsCamera = acceptsImages(fileChooserParams)
-                              val hasCameraPerm = ContextCompat.checkSelfPermission(
-                                  this@MainActivity,
-                                  Manifest.permission.CAMERA
-                              ) == PackageManager.PERMISSION_GRANTED
-
-                              if (wantsCamera && !hasCameraPerm) {
-                                  cameraPermLauncher.launch(Manifest.permission.CAMERA)
-                              } else {
-                                  launchFileChooserNow(fileChooserParams)
-                              }
-                              return true
-                          }
-                      }
-                  }
-
-                  swipeRefresh.setOnChildScrollUpCallback { _, _ -> isShowingError || webView.scrollY > 0 }
-                  swipeRefresh.addView(
-                      webView,
-                      ViewGroup.LayoutParams(
-                          ViewGroup.LayoutParams.MATCH_PARENT,
-                          ViewGroup.LayoutParams.MATCH_PARENT
-                      )
-                  )
-
-                  navBarBackdrop = View(this).apply {
-                      setBackgroundColor(Color.parseColor("#FDF7F7"))
-                  }
-
-                  val contentFrame = FrameLayout(this)
-                  contentFrame.addView(
-                      swipeRefresh,
-                      FrameLayout.LayoutParams(
-                          FrameLayout.LayoutParams.MATCH_PARENT,
-                          FrameLayout.LayoutParams.MATCH_PARENT
-                      )
-                  )
-                  errorOverlay = buildErrorOverlay()
-                  errorOverlay.visibility = View.GONE
-                  contentFrame.addView(
-                      errorOverlay,
-                      FrameLayout.LayoutParams(
-                          FrameLayout.LayoutParams.MATCH_PARENT,
-                          FrameLayout.LayoutParams.MATCH_PARENT
-                      )
-                  )
-
-                  column.addView(statusBarBackdrop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
-                  column.addView(contentFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-                  column.addView(navBarBackdrop, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
-
-                  root.addView(
-                      column,
-                      FrameLayout.LayoutParams(
-                          FrameLayout.LayoutParams.MATCH_PARENT,
-                          FrameLayout.LayoutParams.MATCH_PARENT
-                      )
-                  )
-
-                  splashOverlay = buildAnimatedSplashOverlay()
-                  root.addView(
-                      splashOverlay,
-                      FrameLayout.LayoutParams(
-                          FrameLayout.LayoutParams.MATCH_PARENT,
-                          FrameLayout.LayoutParams.MATCH_PARENT
-                      )
-                  )
-
-                  setContentView(root)
-                  splashShownAt = System.currentTimeMillis()
-                  startSplashAnimations()
-
-                  ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-                      val statusTop = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-                      val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-                      val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-                      statusBarBackdrop.layoutParams = statusBarBackdrop.layoutParams.apply { height = statusTop }
-                      navBarBackdrop.layoutParams = navBarBackdrop.layoutParams.apply {
-                          height = if (imeBottom > navBottom) imeBottom else navBottom
-                      }
-                      insets
-                  }
-
-                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-                      override fun handleOnBackPressed() {
-                          if (!isShowingError && webView.canGoBack()) {
-                              webView.goBack()
-                          } else {
-                              finish()
-                          }
-                      }
-                  })
-
-                  mainHandler.postDelayed({ dismissSplash() }, SPLASH_MAX_MS)
-                  registerNetworkRecovery()
-
-                  val startUrl = resolveLaunchUrl(intent)
-                  lastValidTargetUrl = startUrl
-                  loadUrlSafely(startUrl)
-
-                  requestNotifPermIfNeeded()
-                  fetchAndInjectFcmToken()
-              }
-
-              override fun onResume() {
-                  super.onResume()
-                  if (isShowingError && isNetworkAvailable()) {
-                      triggerAutoRecover()
-                  }
-              }
-
-              override fun onNewIntent(intent: Intent) {
-                  super.onNewIntent(intent)
-                  setIntent(intent)
-                  val url = resolveLaunchUrl(intent)
-                  if (url != BASE_URL && url != "\$BASE_URL/") {
-                      lastValidTargetUrl = url
-                      loadUrlSafely(url)
-                  }
-              }
-
-              private fun resolveLaunchUrl(intent: Intent?): String {
-                  val extra = intent?.getStringExtra(SmartBazaaroMessagingService.EXTRA_TARGET_URL)
-                  val candidate = extra?.takeIf { it.isNotBlank() } ?: intent?.dataString
-                  if (candidate.isNullOrBlank()) return "\$BASE_URL/"
-                  if (candidate.startsWith("/")) return BASE_URL + candidate
-                  return try {
-                      val uri = Uri.parse(candidate)
-                      val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
-                      if (uri.scheme == "https" && host in ALLOWED_HOSTS) candidate else "\$BASE_URL/"
-                  } catch (_: Exception) {
-                      "\$BASE_URL/"
-                  }
-              }
-
-              private fun loadUrlSafely(url: String) {
-                  val target = if (url.startsWith("http")) url else "\$BASE_URL/"
-                  lastValidTargetUrl = target
-                  if (!isNetworkAvailable()) {
-                      hasMainFrameErrorForCurrentLoad = true
-                      swipeRefresh.isRefreshing = false
-                      webView.stopLoading()
-                      webView.loadUrl("about:blank")
-                      showErrorScreen(
-                          titleText = "No Internet Connection",
-                          messageText = "Internet band lag raha hai. Mobile Data ya Wi-Fi on hote hi Smart Bazaaro khud reload ho jayega.",
-                          codeHint = "OFFLINE"
-                      )
-                      scheduleSplashHide()
-                      return
-                  }
-                  hasMainFrameErrorForCurrentLoad = false
-                  webView.loadUrl(target)
-              }
-
-              private fun handleMainFrameError(view: WebView?, errorCode: Int) {
-                  hasMainFrameErrorForCurrentLoad = true
-                  val (title, msg, codeHint) = classifyWebError(errorCode)
-                  runOnUiThread {
-                      swipeRefresh.isRefreshing = false
-                      view?.stopLoading()
-                      view?.loadUrl("about:blank")
-                      showErrorScreen(title, msg, codeHint)
-                      scheduleSplashHide()
-                  }
-              }
-
-              private fun classifyWebError(errorCode: Int): Triple<String, String, String> {
-                  if (!isNetworkAvailable()) {
-                      return Triple(
-                          "No Internet Connection",
-                          "Internet band lag raha hai. Mobile Data ya Wi-Fi on hote hi Smart Bazaaro khud reload ho jayega.",
-                          "OFFLINE"
-                      )
-                  }
-                  return when (errorCode) {
-                      WebViewClient.ERROR_HOST_LOOKUP -> Triple(
-                          "Website Not Found",
-                          "Smart Bazaaro ka server address nahi mil paya (DNS error). Apna internet connection check karke try karein.",
-                          "DNS ERROR"
-                      )
-                      WebViewClient.ERROR_TIMEOUT -> Triple(
-                          "Connection Timed Out",
-                          "Internet slow hone ke wajah se page load nahi ho paya. Thodi der me dubara Try Again dabayein.",
-                          "TIMEOUT"
-                      )
-                      WebViewClient.ERROR_CONNECT,
-                      WebViewClient.ERROR_PROXY_AUTHENTICATION,
-                      WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> Triple(
-                          "Server Unreachable",
-                          "Abhi Smart Bazaaro server se connect nahi ho pa raha hai. Internet stable hote hi khud reload ho jayega.",
-                          "UNREACHABLE"
-                      )
-                      else -> Triple(
-                          "Unable to Load Page",
-                          "Page load karte waqt dikkat aayi. Internet connection check karke dubara koshish karein.",
-                          "ERR \$errorCode"
-                      )
-                  }
-              }
-
-              private fun isNetworkAvailable(): Boolean {
-                  val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-                  val network = cm.activeNetwork ?: return false
-                  val caps = cm.getNetworkCapabilities(network) ?: return false
-                  return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                      (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                          caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                          caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-                          caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN))
-              }
-
-              private fun registerNetworkRecovery() {
-                  val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-                  connectivityManager = cm
-                  val cb = object : ConnectivityManager.NetworkCallback() {
-                      override fun onAvailable(network: Network) {
-                          runOnUiThread {
-                              if (isShowingError) triggerAutoRecover()
-                          }
-                      }
-
-                      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                          val hasNet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                          if (hasNet) {
-                              runOnUiThread {
-                                  if (isShowingError) triggerAutoRecover()
-                              }
-                          }
-                      }
-
-                      override fun onLost(network: Network) {
-                          runOnUiThread {
-                              if (isShowingError) {
-                                  setRetryBusy(false)
-                                  setConnectionStatus("Waiting for internet connection…", false)
-                              }
-                          }
-                      }
-                  }
-                  networkCallback = cb
-                  try {
-                      cm.registerDefaultNetworkCallback(cb)
-                  } catch (_: Exception) {
-                  }
-              }
-
-              private fun triggerAutoRecover() {
-                  if (!isShowingError || isAutoRecovering) return
-                  isAutoRecovering = true
-                  setConnectionStatus("Back online! Reloading automatically…", true)
-                  setRetryBusy(true)
-                  autoRecoverRunnable?.let { mainHandler.removeCallbacks(it) }
-                  autoRecoverRunnable = Runnable {
-                      isAutoRecovering = false
-                      if (!isShowingError) return@Runnable
-                      if (isNetworkAvailable()) {
-                          loadUrlSafely(lastValidTargetUrl)
-                      } else {
-                          setRetryBusy(false)
-                          setConnectionStatus("Waiting for internet connection…", false)
-                      }
-                  }.also { mainHandler.postDelayed(it, 650L) }
-              }
-
-              private fun setConnectionStatus(text: String, online: Boolean) {
-                  errorStatusText.text = text
-                  errorStatusText.setTextColor(
-                      if (online) Color.parseColor("#047857") else Color.parseColor("#7F1D1D")
-                  )
-                  errorStatusDot.background = GradientDrawable().apply {
-                      shape = GradientDrawable.OVAL
-                      setColor(if (online) Color.parseColor("#10B981") else Color.parseColor("#CC0A28"))
-                  }
-              }
-
-              private fun setRetryBusy(busy: Boolean) {
-                  errorRetryBtn.isEnabled = !busy
-                  errorRetryBtn.alpha = if (busy) 0.78f else 1f
-                  errorRetryBtn.text = if (busy) "Connecting…" else "Try Again"
-                  errorRetrySpinner.visibility = if (busy) View.VISIBLE else View.GONE
-              }
-
-              private fun showErrorScreen(titleText: String, messageText: String, codeHint: String) {
-                  isShowingError = true
-                  isAutoRecovering = false
-                  swipeRefresh.isEnabled = false
-                  errorTitleView.text = titleText
-                  errorMessageView.text = messageText
-                  if (codeHint.isNotBlank()) {
-                      errorCodeBadge.text = codeHint
-                      errorCodeBadge.visibility = View.VISIBLE
-                  } else {
-                      errorCodeBadge.visibility = View.GONE
-                  }
-                  setRetryBusy(false)
-                  setConnectionStatus(
-                      if (isNetworkAvailable()) "Tap Try Again to reconnect"
-                      else "Waiting for internet — auto-reload enabled",
-                      false
-                  )
-                  if (errorOverlay.visibility != View.VISIBLE) {
-                      errorOverlay.alpha = 0f
-                      errorOverlay.visibility = View.VISIBLE
-                      errorOverlay.animate().alpha(1f).setDuration(220).start()
-                  }
-              }
-
-              private fun hideErrorScreen() {
-                  if (!isShowingError && errorOverlay.visibility == View.GONE) return
-                  isShowingError = false
-                  isAutoRecovering = false
-                  swipeRefresh.isEnabled = true
-                  autoRecoverRunnable?.let { mainHandler.removeCallbacks(it) }
-                  setRetryBusy(false)
-                  errorOverlay.animate()
-                      .alpha(0f)
-                      .setDuration(200)
-                      .withEndAction {
-                          if (!isShowingError) errorOverlay.visibility = View.GONE
-                      }
-                      .start()
-              }
-
-              private fun buildErrorOverlay(): FrameLayout {
-                  val overlay = FrameLayout(this).apply {
-                      background = GradientDrawable(
-                          GradientDrawable.Orientation.TOP_BOTTOM,
-                          intArrayOf(
-                              Color.parseColor("#FFF8F8"),
-                              Color.parseColor("#FDF1F2")
-                          )
-                      )
-                      isClickable = true
-                      isFocusable = true
-                  }
-
-                  val card = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      gravity = Gravity.CENTER_HORIZONTAL
-                      setPadding(dp(28), dp(24), dp(28), dp(24))
-                  }
-
-                  val logoWrap = FrameLayout(this)
-                  val softRing = View(this).apply {
-                      background = GradientDrawable().apply {
-                          shape = GradientDrawable.OVAL
-                          setColor(Color.parseColor("#18B83247"))
-                          setStroke(dp(1), Color.parseColor("#33B83247"))
-                      }
-                  }
-                  logoWrap.addView(softRing, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
-
-                  val logoCircle = FrameLayout(this).apply {
-                      background = GradientDrawable().apply {
-                          shape = GradientDrawable.OVAL
-                          setColor(Color.parseColor("#CC0A28"))
-                          setStroke(dp(3), Color.WHITE)
-                      }
-                      elevation = dp(6).toFloat()
-                  }
-                  val logoImg = ImageView(this).apply {
-                      setImageResource(R.drawable.ic_splash_logo)
-                      scaleType = ImageView.ScaleType.FIT_CENTER
-                      setPadding(dp(10), dp(10), dp(10), dp(10))
-                  }
-                  logoCircle.addView(logoImg, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER))
-                  logoWrap.addView(logoCircle, FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER))
-                  card.addView(logoWrap, LinearLayout.LayoutParams(dp(124), dp(124)))
-
-                  val brandLabel = TextView(this).apply {
-                      text = "SMART BAZAARO"
-                      setTextColor(Color.parseColor("#B83247"))
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                      letterSpacing = 0.16f
-                      gravity = Gravity.CENTER
-                  }
-                  card.addView(
-                      brandLabel,
-                      LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(12) }
-                  )
-
-                  errorCodeBadge = TextView(this).apply {
-                      text = "OFFLINE"
-                      setTextColor(Color.parseColor("#9F1239"))
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                      letterSpacing = 0.08f
-                      setPadding(dp(12), dp(4), dp(12), dp(4))
-                      background = GradientDrawable().apply {
-                          cornerRadius = dp(99).toFloat()
-                          setColor(Color.parseColor("#FFE4E6"))
-                          setStroke(dp(1), Color.parseColor("#FECDD3"))
-                      }
-                  }
-                  card.addView(
-                      errorCodeBadge,
-                      LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(10) }
-                  )
-
-                  errorTitleView = TextView(this).apply {
-                      text = "No Internet Connection"
-                      setTextColor(Color.parseColor("#1F2937"))
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                      gravity = Gravity.CENTER
-                  }
-                  card.addView(
-                      errorTitleView,
-                      LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.MATCH_PARENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(14) }
-                  )
-
-                  errorMessageView = TextView(this).apply {
-                      text = "Internet band lag raha hai. Mobile Data ya Wi-Fi on hote hi Smart Bazaaro khud reload ho jayega."
-                      setTextColor(Color.parseColor("#6B7280"))
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                      gravity = Gravity.CENTER
-                      setLineSpacing(dp(4).toFloat(), 1f)
-                  }
-                  card.addView(
-                      errorMessageView,
-                      LinearLayout.LayoutParams(
-                          dp(300),
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(8) }
-                  )
-
-                  val btnRow = LinearLayout(this).apply {
-                      orientation = LinearLayout.HORIZONTAL
-                      gravity = Gravity.CENTER
-                      background = GradientDrawable(
-                          GradientDrawable.Orientation.LEFT_RIGHT,
-                          intArrayOf(
-                              Color.parseColor("#D41132"),
-                              Color.parseColor("#B83247")
-                          )
-                      ).apply { cornerRadius = dp(14).toFloat() }
-                      elevation = dp(4).toFloat()
-                      setPadding(dp(26), dp(13), dp(26), dp(13))
-                      isClickable = true
-                      isFocusable = true
-                  }
-
-                  errorRetrySpinner = ProgressBar(this).apply {
-                      indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
-                      visibility = View.GONE
-                  }
-                  btnRow.addView(
-                      errorRetrySpinner,
-                      LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) }
-                  )
-
-                  errorRetryBtn = TextView(this).apply {
-                      text = "Try Again"
-                      setTextColor(Color.WHITE)
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                      letterSpacing = 0.03f
-                  }
-                  btnRow.addView(errorRetryBtn)
-
-                  btnRow.setOnClickListener {
-                      if (isAutoRecovering) return@setOnClickListener
-                      setRetryBusy(true)
-                      setConnectionStatus("Checking connection…", false)
-                      mainHandler.postDelayed({
-                          if (isNetworkAvailable()) {
-                              loadUrlSafely(lastValidTargetUrl)
-                          } else {
-                              setRetryBusy(false)
-                              setConnectionStatus("Still offline — waiting for network…", false)
-                          }
-                      }, 380L)
-                  }
-
-                  card.addView(
-                      btnRow,
-                      LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(24) }
-                  )
-
-                  val statusRow = LinearLayout(this).apply {
-                      orientation = LinearLayout.HORIZONTAL
-                      gravity = Gravity.CENTER
-                      setPadding(dp(14), dp(8), dp(14), dp(8))
-                  }
-                  errorStatusDot = View(this).apply {
-                      background = GradientDrawable().apply {
-                          shape = GradientDrawable.OVAL
-                          setColor(Color.parseColor("#CC0A28"))
-                      }
-                  }
-                  statusRow.addView(
-                      errorStatusDot,
-                      LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) }
-                  )
-                  errorStatusText = TextView(this).apply {
-                      text = "Waiting for internet — auto-reload enabled"
-                      setTextColor(Color.parseColor("#7F1D1D"))
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                  }
-                  statusRow.addView(errorStatusText)
-
-                  card.addView(
-                      statusRow,
-                      LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(16) }
-                  )
-
-                  overlay.addView(
-                      card,
-                      FrameLayout.LayoutParams(
-                          ViewGroup.LayoutParams.MATCH_PARENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          Gravity.CENTER
-                      )
-                  )
-                  return overlay
-              }
-
-              private fun openExternal(uri: Uri) {
-                  try {
-                      startActivity(Intent(Intent.ACTION_VIEW, uri))
-                  } catch (_: ActivityNotFoundException) {
-                  }
-              }
-
-              private fun dp(value: Int): Int = TypedValue.applyDimension(
-                  TypedValue.COMPLEX_UNIT_DIP,
-                  value.toFloat(),
-                  resources.displayMetrics
-              ).toInt()
-
-              private fun buildAnimatedSplashOverlay(): FrameLayout {
-                  val overlay = FrameLayout(this).apply {
-                      background = GradientDrawable(
-                          GradientDrawable.Orientation.TOP_BOTTOM,
-                          intArrayOf(
-                              Color.parseColor("#D41132"),
-                              Color.parseColor("#B83247"),
-                              Color.parseColor("#7D1325")
-                          )
-                      )
-                      isClickable = true
-                      isFocusable = true
-                  }
-
-                  val center = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
-                      gravity = Gravity.CENTER_HORIZONTAL
-                  }
-
-                  val badgeWrap = FrameLayout(this)
-
-                  val halo = View(this).apply {
-                      tag = "splash_halo"
-                      background = GradientDrawable().apply {
-                          shape = GradientDrawable.OVAL
-                          setColor(Color.parseColor("#24FFFFFF"))
-                          setStroke(dp(2), Color.parseColor("#55FBBF24"))
-                      }
-                      alpha = 0f
-                  }
-                  badgeWrap.addView(halo, FrameLayout.LayoutParams(dp(168), dp(168), Gravity.CENTER))
-
-                  val badgeCircle = FrameLayout(this).apply {
-                      tag = "splash_badge"
-                      background = GradientDrawable().apply {
-                          shape = GradientDrawable.OVAL
-                          setColor(Color.parseColor("#CC0A28"))
-                          setStroke(dp(3), Color.parseColor("#99FFFFFF"))
-                      }
-                      elevation = dp(10).toFloat()
-                      scaleX = 0.55f
-                      scaleY = 0.55f
-                      alpha = 0f
-                  }
-
-                  val logoImg = ImageView(this).apply {
-                      setImageResource(R.drawable.ic_splash_logo)
-                      scaleType = ImageView.ScaleType.FIT_CENTER
-                      setPadding(dp(14), dp(14), dp(14), dp(14))
-                  }
-                  badgeCircle.addView(
-                      logoImg,
-                      FrameLayout.LayoutParams(dp(116), dp(116), Gravity.CENTER)
-                  )
-                  badgeWrap.addView(badgeCircle, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
-
-                  center.addView(badgeWrap, LinearLayout.LayoutParams(dp(176), dp(176)))
-
-                  val title = TextView(this).apply {
-                      tag = "splash_title"
-                      text = "SMART BAZAARO"
-                      setTextColor(Color.WHITE)
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-                      typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                      letterSpacing = 0.14f
-                      gravity = Gravity.CENTER
-                      alpha = 0f
-                      translationY = dp(16).toFloat()
-                  }
-                  center.addView(
-                      title,
-                      LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(14) }
-                  )
-
-                  val subtitle = TextView(this).apply {
-                      tag = "splash_sub"
-                      text = "Fresh Groceries & Food • Fast Delivery"
-                      setTextColor(Color.parseColor("#FFE4E8"))
-                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                      letterSpacing = 0.04f
-                      gravity = Gravity.CENTER
-                      alpha = 0f
-                      translationY = dp(12).toFloat()
-                  }
-                  center.addView(
-                      subtitle,
-                      LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT
-                      ).apply { topMargin = dp(6) }
-                  )
-
-                  overlay.addView(
-                      center,
-                      FrameLayout.LayoutParams(
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          ViewGroup.LayoutParams.WRAP_CONTENT,
-                          Gravity.CENTER
-                      )
-                  )
-                  return overlay
-              }
-
-              private fun startSplashAnimations() {
-                  val badge = splashOverlay.findViewWithTag<View>("splash_badge") ?: return
-                  val halo = splashOverlay.findViewWithTag<View>("splash_halo") ?: return
-                  val title = splashOverlay.findViewWithTag<View>("splash_title") ?: return
-                  val sub = splashOverlay.findViewWithTag<View>("splash_sub") ?: return
-
-                  AnimatorSet().apply {
-                      playTogether(
-                          ObjectAnimator.ofFloat(badge, View.SCALE_X, 0.55f, 1f).apply {
-                              duration = 620
-                              interpolator = OvershootInterpolator(1.35f)
-                          },
-                          ObjectAnimator.ofFloat(badge, View.SCALE_Y, 0.55f, 1f).apply {
-                              duration = 620
-                              interpolator = OvershootInterpolator(1.35f)
-                          },
-                          ObjectAnimator.ofFloat(badge, View.ALPHA, 0f, 1f).apply { duration = 360 }
-                      )
-                      start()
-                  }
-
-                  ObjectAnimator.ofFloat(halo, View.ALPHA, 0f, 0.85f).apply {
-                      startDelay = 200
-                      duration = 420
-                      start()
-                  }
-                  ObjectAnimator.ofFloat(halo, View.SCALE_X, 0.92f, 1.12f).apply {
-                      duration = 1200
-                      repeatCount = ObjectAnimator.INFINITE
-                      repeatMode = ObjectAnimator.REVERSE
-                      interpolator = AccelerateDecelerateInterpolator()
-                      start()
-                  }
-                  ObjectAnimator.ofFloat(halo, View.SCALE_Y, 0.92f, 1.12f).apply {
-                      duration = 1200
-                      repeatCount = ObjectAnimator.INFINITE
-                      repeatMode = ObjectAnimator.REVERSE
-                      interpolator = AccelerateDecelerateInterpolator()
-                      start()
-                  }
-
-                  AnimatorSet().apply {
-                      startDelay = 180
-                      playTogether(
-                          ObjectAnimator.ofFloat(title, View.ALPHA, 0f, 1f).apply { duration = 450 },
-                          ObjectAnimator.ofFloat(title, View.TRANSLATION_Y, dp(16).toFloat(), 0f).apply {
-                              duration = 450
-                              interpolator = AccelerateDecelerateInterpolator()
-                          }
-                      )
-                      start()
-                  }
-
-                  AnimatorSet().apply {
-                      startDelay = 300
-                      playTogether(
-                          ObjectAnimator.ofFloat(sub, View.ALPHA, 0f, 1f).apply { duration = 420 },
-                          ObjectAnimator.ofFloat(sub, View.TRANSLATION_Y, dp(12).toFloat(), 0f).apply {
-                              duration = 420
-                              interpolator = AccelerateDecelerateInterpolator()
-                          }
-                      )
-                      start()
-                  }
-              }
-
-              private fun scheduleSplashHide() {
-                  val elapsed = System.currentTimeMillis() - splashShownAt
-                  val wait = (SPLASH_MIN_MS - elapsed).coerceAtLeast(0L)
-                  mainHandler.postDelayed({ dismissSplash() }, wait)
-              }
-
-              private fun dismissSplash() {
-                  if (splashDismissed) return
-                  splashDismissed = true
-                  splashOverlay.animate()
-                      .alpha(0f)
-                      .scaleX(1.04f)
-                      .scaleY(1.04f)
-                      .setDuration(320)
-                      .withEndAction { splashOverlay.visibility = View.GONE }
-                      .start()
-              }
-
-              private fun acceptsImages(params: WebChromeClient.FileChooserParams?): Boolean {
-                  if (params == null) return true
-                  if (params.isCaptureEnabled) return true
-                  val types = params.acceptTypes ?: return true
-                  if (types.isEmpty() || types.all { it.isNullOrBlank() }) return true
-                  return types.any { it.contains("image", ignoreCase = true) || it.trim() == "*/*" }
-              }
-
-              private fun createTempCameraFile(): File {
-                  val dir = File(cacheDir, "camera").apply { mkdirs() }
-                  val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                  return File.createTempFile("SB_\${stamp}_", ".jpg", dir)
-              }
-
-              private fun launchFileChooserNow(params: WebChromeClient.FileChooserParams?) {
-                  val allowMultiple = params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
-                  val rawAccept = params?.acceptTypes?.filter { !it.isNullOrBlank() }?.firstOrNull()
-                  val mime = when {
-                      rawAccept.isNullOrBlank() || rawAccept == "*/*" -> "image/*"
-                      rawAccept.startsWith(".") -> "image/*"
-                      else -> rawAccept
-                  }
-
-                  val hasCameraPerm = ContextCompat.checkSelfPermission(
-                      this,
-                      Manifest.permission.CAMERA
-                  ) == PackageManager.PERMISSION_GRANTED
-
-                  var cameraIntent: Intent? = null
-                  if (hasCameraPerm && acceptsImages(params)) {
-                      try {
-                          val photoFile = createTempCameraFile()
-                          val uri = FileProvider.getUriForFile(
-                              this,
-                              "\${packageName}.fileprovider",
-                              photoFile
-                          )
-                          pendingCameraUri = uri
-                          cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                              putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                              addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                          }
-                          if (cameraIntent.resolveActivity(packageManager) == null) {
-                              cameraIntent = null
-                              pendingCameraUri = null
-                          }
-                      } catch (_: Exception) {
-                          cameraIntent = null
-                          pendingCameraUri = null
-                      }
-                  }
-
-                  if (params?.isCaptureEnabled == true && cameraIntent != null) {
-                      try {
-                          fileChooserLauncher.launch(cameraIntent)
-                          return
-                      } catch (_: Exception) {
-                      }
-                  }
-
-                  val galleryIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                      addCategory(Intent.CATEGORY_OPENABLE)
-                      type = mime
-                      if (allowMultiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                  }
-
-                  val chooser = Intent.createChooser(galleryIntent, "Choose Camera or Gallery").apply {
-                      if (cameraIntent != null) {
-                          putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
-                      }
-                  }
-
-                  try {
-                      fileChooserLauncher.launch(chooser)
-                  } catch (_: Exception) {
-                      pendingCameraUri = null
-                      fileUploadCallback?.onReceiveValue(null)
-                      fileUploadCallback = null
-                      pendingFileChooserParams = null
-                      Toast.makeText(this, "Could not open camera or gallery.", Toast.LENGTH_SHORT).show()
-                  }
-              }
-
-              private fun requestNotifPermIfNeeded() {
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                      if (ContextCompat.checkSelfPermission(
-                              this,
-                              Manifest.permission.POST_NOTIFICATIONS
-                          ) != PackageManager.PERMISSION_GRANTED
-                      ) {
-                          notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                      }
-                  }
-              }
-
-              private fun fetchAndInjectFcmToken() {
-                  FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                      if (!task.isSuccessful) return@addOnCompleteListener
-                      val token = task.result ?: return@addOnCompleteListener
-                      getSharedPreferences("sb_prefs", Context.MODE_PRIVATE)
-                          .edit()
-                          .putString("fcm_token", token)
-                          .apply()
-                      injectFcmToken(token)
-                  }
-              }
-
-              private fun injectFcmToken(token: String) {
-                  val safe = JSONObject.quote(token)
-                  webView.evaluateJavascript(
-                      "window.onNativeFcmToken && window.onNativeFcmToken(\$safe);",
-                      null
-                  )
-              }
-
-              private fun startNativeGoogleSignIn() {
-                  if (!googleSignInInFlight.compareAndSet(false, true)) return
-
-                  googleTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
-                  googleTimeoutRunnable = Runnable {
-                      deliverGoogleResult(null, "Google sign-in timed out. Please try again.")
-                  }.also { mainHandler.postDelayed(it, GOOGLE_TIMEOUT_MS) }
-
-                  lifecycleScope.launch {
-                      try {
-                          val credentialManager = CredentialManager.create(this@MainActivity)
-                          val googleIdOption = GetGoogleIdOption.Builder()
-                              .setFilterByAuthorizedAccounts(false)
-                              .setAutoSelectEnabled(false)
-                              .setServerClientId(WEB_CLIENT_ID)
-                              .build()
-                          val request = GetCredentialRequest.Builder()
-                              .addCredentialOption(googleIdOption)
-                              .build()
-
-                          val result = withTimeout(CRED_MGR_TIMEOUT_MS) {
-                              credentialManager.getCredential(this@MainActivity, request)
-                          }
-                          val credential = result.credential
-                          if (credential is CustomCredential &&
-                              credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                          ) {
-                              val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                              if (token.isNotBlank()) {
-                                  deliverGoogleResult(token, null)
-                              } else {
-                                  startLegacyGoogleSignIn()
-                              }
-                          } else {
-                              startLegacyGoogleSignIn()
-                          }
-                      } catch (e: GetCredentialCancellationException) {
-                          val msg = e.message.orEmpty().lowercase(Locale.ROOT)
-                          if (msg.contains("no credential") || msg.contains("unavailable") ||
-                              msg.contains("provider") || msg.contains("error") || msg.contains("failed")
-                          ) {
-                              startLegacyGoogleSignIn()
-                          } else {
-                              deliverGoogleResult(null, "Google sign-in was cancelled.")
-                          }
-                      } catch (_: TimeoutCancellationException) {
-                          startLegacyGoogleSignIn()
-                      } catch (_: Exception) {
-                          startLegacyGoogleSignIn()
-                      }
-                  }
-              }
-
-              private fun startLegacyGoogleSignIn() {
-                  if (!googleSignInInFlight.get()) return
-                  runOnUiThread {
-                      try {
-                          val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                              .requestIdToken(WEB_CLIENT_ID)
-                              .requestEmail()
-                              .build()
-                          val client = GoogleSignIn.getClient(this@MainActivity, gso)
-                          legacyGoogleSignInLauncher.launch(client.signInIntent)
-                      } catch (_: Exception) {
-                          deliverGoogleResult(
-                              null,
-                              "Google Sign-In is unavailable in this app mode. Please use Email Sign-In."
-                          )
-                      }
-                  }
-              }
-
-              private fun deliverGoogleResult(idToken: String?, errorMessage: String?) {
-                  if (!googleSignInInFlight.compareAndSet(true, false)) return
-                  googleTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
-                  googleTimeoutRunnable = null
-
-                  runOnUiThread {
-                      val safeToken = JSONObject.quote(idToken.orEmpty())
-                      val safeError = JSONObject.quote(errorMessage.orEmpty())
-                      webView.evaluateJavascript(
-                          "window.onNativeGoogleIdToken && window.onNativeGoogleIdToken(\$safeToken, \$safeError);",
-                          null
-                      )
-                  }
-              }
-
-              inner class NativeBridge {
-                  @JavascriptInterface
-                  fun googleSignIn() {
-                      runOnUiThread { startNativeGoogleSignIn() }
-                  }
-
-                  @JavascriptInterface
-                  fun requestNotificationPermission() {
-                      runOnUiThread {
-                          requestNotifPermIfNeeded()
-                          fetchAndInjectFcmToken()
-                      }
-                  }
-
-                  @JavascriptInterface
-                  fun getFcmToken(): String {
-                      return getSharedPreferences("sb_prefs", Context.MODE_PRIVATE)
-                          .getString("fcm_token", "") ?: ""
-                  }
-
-                  @JavascriptInterface
-                  fun openAppSettings() {
-                      runOnUiThread {
-                          val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                              data = Uri.fromParts("package", packageName, null)
-                          }
-                          startActivity(intent)
-                      }
-                  }
-              }
-
-              override fun onDestroy() {
-                  mainHandler.removeCallbacksAndMessages(null)
-                  networkCallback?.let { cb ->
-                      try {
-                          connectivityManager?.unregisterNetworkCallback(cb)
-                      } catch (_: Exception) {
-                      }
-                  }
-                  if (activeActivityRef?.get() === this) activeActivityRef = null
-                  super.onDestroy()
-              }
-          }
-          EOF
-
-          # --- 8. Gradle Build Files ---
-          cat > android-app/settings.gradle.kts <<'EOF'
+          cat <<'EOF' > android-app/settings.gradle.kts
           pluginManagement {
               repositories {
                   google()
@@ -2017,25 +68,38 @@ jobs:
           include(":app")
           EOF
 
-          cat > android-app/build.gradle.kts <<'EOF'
+          cat <<'EOF' > android-app/build.gradle.kts
           plugins {
-              id("com.android.application") version "8.7.2" apply false
+              id("com.android.application") version "8.7.3" apply false
               id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("com.google.gms.google-services") version "4.4.2" apply false
           }
           EOF
 
-          cat > android-app/gradle.properties <<'EOF'
+          cat <<'EOF' > android-app/gradle.properties
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.useAndroidX=true
-          android.nonTransitiveRClass=true
           kotlin.code.style=official
+          android.nonTransitiveRClass=true
           EOF
 
-          cat > android-app/app/build.gradle.kts <<EOF
+          cat <<'EOF' > android-app/app/build.gradle.kts
+          import java.io.File
+
           plugins {
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
+              id("com.google.gms.google-services")
           }
+
+          val siteUrl = System.getenv("APP_SITE_URL") ?: "https://www.baazaaro.store"
+          val webClientId = System.getenv("WEB_CLIENT_ID") ?: ""
+          val vCode = (System.getenv("APP_VERSION_CODE") ?: "4").toInt()
+          val vName = System.getenv("APP_VERSION_NAME") ?: "1.0.3"
+          val keystoreFile = File(rootDir, "release.keystore")
+          val ksPass = System.getenv("KEYSTORE_PASSWORD") ?: ""
+          val ksAlias = System.getenv("KEY_ALIAS") ?: ""
+          val kPass = System.getenv("KEY_PASSWORD") ?: ""
 
           android {
               namespace = "store.baazaaro.app"
@@ -2045,16 +109,20 @@ jobs:
                   applicationId = "store.baazaaro.app"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = ${APP_VERSION_CODE}
-                  versionName = "${APP_VERSION_NAME}"
+                  versionCode = vCode
+                  versionName = vName
+                  buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
+                  buildConfigField("String", "WEB_CLIENT_ID", "\"$webClientId\"")
               }
 
               signingConfigs {
                   create("release") {
-                      storeFile = file("release.keystore")
-                      storePassword = System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias = System.getenv("KEY_ALIAS")
-                      keyPassword = System.getenv("KEY_PASSWORD")
+                      if (keystoreFile.exists() && ksPass.isNotEmpty() && ksAlias.isNotEmpty()) {
+                          storeFile = keystoreFile
+                          storePassword = ksPass
+                          keyAlias = ksAlias
+                          keyPassword = kPass
+                      }
                   }
               }
 
@@ -2062,8 +130,15 @@ jobs:
                   release {
                       isMinifyEnabled = false
                       isShrinkResources = false
-                      signingConfig = signingConfigs.getByName("release")
+                      if (keystoreFile.exists() && ksPass.isNotEmpty() && ksAlias.isNotEmpty()) {
+                          signingConfig = signingConfigs.getByName("release")
+                      }
+                      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                   }
+              }
+
+              buildFeatures {
+                  buildConfig = true
               }
 
               compileOptions {
@@ -2079,35 +154,1749 @@ jobs:
           dependencies {
               implementation("androidx.core:core-ktx:1.15.0")
               implementation("androidx.appcompat:appcompat:1.7.0")
-              implementation("androidx.activity:activity-ktx:1.9.3")
+              implementation("com.google.android.material:material:1.12.0")
               implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
               implementation("androidx.core:core-splashscreen:1.0.1")
-              implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-              implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
               implementation("androidx.credentials:credentials:1.3.0")
               implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
               implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
               implementation("com.google.android.gms:play-services-auth:21.2.0")
+              implementation("com.google.android.gms:play-services-location:21.3.0")
               implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-              implementation("com.google.firebase:firebase-messaging-ktx")
+              implementation("com.google.firebase:firebase-messaging")
           }
           EOF
 
-      - name: Set up Gradle 8.9
+          cat <<'EOF' > android-app/app/proguard-rules.pro
+          -keepattributes *Annotation*
+          -keep class store.baazaaro.app.** { *; }
+          EOF
+
+          cat <<'EOF' > android-app/app/google-services.json
+          {
+            "project_info": {
+              "project_number": "52305526559",
+              "project_id": "smart-bazaaro",
+              "storage_bucket": "smart-bazaaro.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:52305526559:android:54ada326a554de03517a2a",
+                  "android_client_info": {
+                    "package_name": "store.baazaaro.app"
+                  }
+                },
+                "oauth_client": [
+                  {
+                    "client_id": "100101741974-m97d07he45ucfsbcno7iihsvo5ljg48k.apps.googleusercontent.com",
+                    "client_type": 3
+                  }
+                ],
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyDqh1jqS2gTAo_QCESSWZ2KXrlxKwinY-A"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/xml/file_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <cache-path name="camera_cache" path="/" />
+              <external-cache-path name="ext_camera_cache" path="/" />
+              <files-path name="internal_files" path="/" />
+          </paths>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/drawable/ic_launcher_background.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient
+                  android:type="linear"
+                  android:angle="135"
+                  android:startColor="#C93850"
+                  android:endColor="#8F1D31" />
+          </shape>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/drawable/ic_launcher_foreground.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <group
+                  android:translateX="54"
+                  android:translateY="54"
+                  android:scaleX="0.58"
+                  android:scaleY="0.58">
+                  <group android:translateX="-54" android:translateY="-54">
+                      <path
+                          android:fillColor="#FFFFFF"
+                          android:pathData="M29,40 L79,40 C82.5,40 85,42.8 84.6,46.3 L81,82 C80.5,86.6 76.7,90 72,90 L36,90 C31.3,90 27.5,86.6 27,82 L23.4,46.3 C23,42.8 25.5,40 29,40 Z" />
+                      <path
+                          android:strokeColor="#FFFFFF"
+                          android:strokeWidth="6.5"
+                          android:strokeLineCap="round"
+                          android:fillColor="#00000000"
+                          android:pathData="M39,40 L39,30 C39,21.7 45.7,15 54,15 C62.3,15 69,21.7 69,30 L69,40" />
+                      <path
+                          android:fillColor="#B83247"
+                          android:pathData="M48.5,56.5 C46.8,54.8 44,54.2 41,54.2 C37.2,54.2 34.8,55.9 34.8,58.2 C34.8,60.3 36.8,61.3 40.6,62.1 C46.5,63.3 50.8,65.2 50.8,70.5 C50.8,76.4 46.1,79.9 39.4,79.9 C34.5,79.9 30.2,78.1 27.6,75.2 L31.2,70.8 C33.2,72.9 36.2,74.2 39.6,74.2 C43.2,74.2 44.9,72.7 44.9,70.8 C44.9,68.8 43.2,67.8 39,66.9 C33.4,65.7 28.9,63.8 28.9,58.5 C28.9,52.9 33.6,48.6 40.8,48.6 C45.2,48.6 48.9,50 51.6,52.4 Z" />
+                      <path
+                          android:fillColor="#B83247"
+                          android:pathData="M56.5,49 L68.8,49 C74.6,49 78.6,51.8 78.6,56.7 C78.6,59.7 76.9,62.1 74.1,63.3 C77.6,64.4 79.8,67.1 79.8,70.8 C79.8,76.4 75.5,79.6 69.2,79.6 L56.5,79.6 Z M62.4,54.2 L62.4,61.3 L68.2,61.3 C71,61.3 72.7,59.8 72.7,57.7 C72.7,55.6 71,54.2 68.2,54.2 Z M62.4,66.4 L62.4,74.4 L68.7,74.4 C71.8,74.4 73.7,72.9 73.7,70.4 C73.7,67.9 71.8,66.4 68.7,66.4 Z" />
+                  </group>
+              </group>
+          </vector>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/drawable/ic_notification_sb.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M18,7h-2c0,-2.21 -1.79,-4 -4,-4S8,4.79 8,7H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V9c0,-1.1 -0.9,-2 -2,-2zM12,5c1.1,0 2,0.9 2,2h-4c0,-1.1 0.9,-2 2,-2zM10.4,16.9c-0.7,0 -1.35,-0.22 -1.85,-0.62l0.68,-0.92c0.35,0.28 0.77,0.44 1.21,0.44 0.56,0 0.88,-0.26 0.88,-0.65 0,-0.38 -0.25,-0.57 -0.96,-0.78 -1.04,-0.31 -1.72,-0.72 -1.72,-1.68 0,-0.96 0.78,-1.62 1.9,-1.62 0.67,0 1.25,0.19 1.72,0.53l-0.63,0.92c-0.34,-0.22 -0.7,-0.36 -1.11,-0.36 -0.49,0 -0.76,0.23 -0.76,0.57 0,0.36 0.25,0.52 1.02,0.75 1.03,0.31 1.66,0.77 1.66,1.72 0,1.02 -0.79,1.7 -2.04,1.7zM15.65,16.8h-2.1v-5.55h2.05c1.05,0 1.72,0.48 1.72,1.32 0,0.53 -0.28,0.94 -0.74,1.14 0.57,0.19 0.92,0.63 0.92,1.25 0,0.95 -0.73,1.84 -1.85,1.84z" />
+          </vector>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/drawable/splash_logo.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:width="120dp" android:height="120dp" android:gravity="center">
+                  <shape android:shape="oval">
+                      <solid android:color="#FFFFFF" />
+                  </shape>
+              </item>
+              <item android:width="92dp" android:height="92dp" android:gravity="center" android:drawable="@drawable/ic_launcher_foreground" />
+          </layer-list>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+
+          cp android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+          cat <<'EOF' > android-app/app/src/main/res/values/colors.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="brand_crimson">#B83247</color>
+              <color name="brand_crimson_dark">#8F1D31</color>
+              <color name="brand_bg">#FDF7F7</color>
+              <color name="white">#FFFFFF</color>
+          </resources>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/values/strings.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">SMART BAZAARO</string>
+          </resources>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/values/themes.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.SmartBazaaro" parent="Theme.MaterialComponents.Light.NoActionBar">
+                  <item name="colorPrimary">@color/brand_crimson</item>
+                  <item name="colorPrimaryDark">@color/brand_crimson</item>
+                  <item name="colorAccent">@color/brand_crimson</item>
+                  <item name="android:windowBackground">@color/brand_bg</item>
+                  <item name="android:statusBarColor">@color/brand_crimson</item>
+                  <item name="android:windowLightStatusBar">false</item>
+                  <item name="android:navigationBarColor">@color/brand_bg</item>
+                  <item name="android:windowLightNavigationBar">true</item>
+              </style>
+              <style name="Theme.SmartBazaaro.Starting" parent="Theme.SplashScreen">
+                  <item name="windowSplashScreenBackground">@color/brand_crimson</item>
+                  <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+                  <item name="postSplashScreenTheme">@style/Theme.SmartBazaaro</item>
+              </style>
+          </resources>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/res/values-v29/themes.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.SmartBazaaro" parent="Theme.MaterialComponents.Light.NoActionBar">
+                  <item name="colorPrimary">@color/brand_crimson</item>
+                  <item name="colorPrimaryDark">@color/brand_crimson</item>
+                  <item name="colorAccent">@color/brand_crimson</item>
+                  <item name="android:windowBackground">@color/brand_bg</item>
+                  <item name="android:statusBarColor">@color/brand_crimson</item>
+                  <item name="android:windowLightStatusBar">false</item>
+                  <item name="android:navigationBarColor">@color/brand_bg</item>
+                  <item name="android:windowLightNavigationBar">true</item>
+                  <item name="android:enforceNavigationBarContrast">false</item>
+                  <item name="android:enforceStatusBarContrast">false</item>
+              </style>
+          </resources>
+          EOF
+
+          cp android-app/app/src/main/res/values-v29/themes.xml android-app/app/src/main/res/values-v31/themes.xml
+
+          cat <<'EOF' > android-app/app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/rootContainer"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@color/brand_bg">
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical">
+
+                  <View
+                      android:id="@+id/statusBarBackdrop"
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:background="@color/brand_crimson" />
+
+                  <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                      android:id="@+id/swipeRefresh"
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:background="@color/brand_bg">
+
+                      <WebView
+                          android:id="@+id/webView"
+                          android:layout_width="match_parent"
+                          android:layout_height="match_parent"
+                          android:background="@color/brand_bg" />
+                  </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+                  <View
+                      android:id="@+id/navBarBackdrop"
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:background="@color/brand_bg" />
+              </LinearLayout>
+
+              <LinearLayout
+                  android:id="@+id/offlineOverlay"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@color/brand_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="28dp"
+                  android:visibility="gone">
+
+                  <ImageView
+                      android:layout_width="96dp"
+                      android:layout_height="96dp"
+                      android:contentDescription="Smart Bazaaro Logo"
+                      android:src="@drawable/ic_launcher_foreground"
+                      android:background="@drawable/ic_launcher_background" />
+
+                  <TextView
+                      android:id="@+id/errorTitle"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="20dp"
+                      android:text="Internet Connection Unavailable"
+                      android:textColor="#1F1618"
+                      android:textSize="20sp"
+                      android:textStyle="bold"
+                      android:gravity="center" />
+
+                  <TextView
+                      android:id="@+id/errorSubtitle"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:text="Please check your mobile data or Wi-Fi. Smart Bazaaro will automatically reload as soon as your network returns."
+                      android:textColor="#6B5A5E"
+                      android:textSize="13.5sp"
+                      android:gravity="center"
+                      android:lineSpacingExtra="3dp" />
+
+                  <Button
+                      android:id="@+id/btnRetry"
+                      android:layout_width="200dp"
+                      android:layout_height="48dp"
+                      android:layout_marginTop="22dp"
+                      android:backgroundTint="@color/brand_crimson"
+                      android:text="Try Again"
+                      android:textAllCaps="false"
+                      android:textColor="@color/white"
+                      android:textSize="15sp"
+                      android:textStyle="bold" />
+              </LinearLayout>
+
+              <FrameLayout
+                  android:id="@+id/splashOverlay"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@color/brand_crimson">
+
+                  <LinearLayout
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_gravity="center"
+                      android:gravity="center"
+                      android:orientation="vertical">
+
+                      <ImageView
+                          android:id="@+id/splashLogoImg"
+                          android:layout_width="116dp"
+                          android:layout_height="116dp"
+                          android:contentDescription="Smart Bazaaro"
+                          android:src="@drawable/ic_launcher_foreground" />
+
+                      <TextView
+                          android:id="@+id/splashWordmark"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="8dp"
+                          android:letterSpacing="0.06"
+                          android:text="SMART BAZAARO"
+                          android:textColor="@color/white"
+                          android:textSize="22sp"
+                          android:textStyle="bold" />
+
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="4dp"
+                          android:text="Fresh · Fast · Local"
+                          android:textColor="#FDE2E6"
+                          android:textSize="12sp" />
+                  </LinearLayout>
+              </FrameLayout>
+          </FrameLayout>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+              <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+              <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+              <uses-feature android:name="android.hardware.camera" android:required="false" />
+              <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+              <application
+                  android:allowBackup="true"
+                  android:hardwareAccelerated="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.SmartBazaaro"
+                  android:usesCleartextTraffic="false">
+
+                  <meta-data
+                      android:name="com.google.firebase.messaging.default_notification_icon"
+                      android:resource="@drawable/ic_notification_sb" />
+                  <meta-data
+                      android:name="com.google.firebase.messaging.default_notification_color"
+                      android:resource="@color/brand_crimson" />
+                  <meta-data
+                      android:name="com.google.firebase.messaging.default_notification_channel_id"
+                      android:value="smart_bazaaro_orders" />
+
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="${applicationId}.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths" />
+                  </provider>
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+                      android:exported="true"
+                      android:launchMode="singleTop"
+                      android:showWhenLocked="true"
+                      android:turnScreenOn="true"
+                      android:theme="@style/Theme.SmartBazaaro.Starting"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <service
+                      android:name=".SmartBazaaroMessagingService"
+                      android:exported="false">
+                      <intent-filter>
+                          <action android:name="com.google.firebase.MESSAGING_EVENT" />
+                      </intent-filter>
+                  </service>
+
+                  <service
+                      android:name=".RiderAlarmService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaPlayback" />
+
+                  <service
+                      android:name=".RiderLocationService"
+                      android:exported="false"
+                      android:foregroundServiceType="location" />
+
+                  <receiver
+                      android:name=".StopRiderRingReceiver"
+                      android:exported="false" />
+              </application>
+          </manifest>
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/java/store/baazaaro/app/StopRiderRingReceiver.kt
+          package store.baazaaro.app
+
+          import android.app.NotificationManager
+          import android.content.BroadcastReceiver
+          import android.content.Context
+          import android.content.Intent
+
+          class StopRiderRingReceiver : BroadcastReceiver() {
+              override fun onReceive(context: Context, intent: Intent?) {
+                  val stopIntent = Intent(context, RiderAlarmService::class.java).apply {
+                      action = RiderAlarmService.ACTION_STOP
+                  }
+                  try {
+                      context.startService(stopIntent)
+                  } catch (_: Exception) {
+                      context.stopService(Intent(context, RiderAlarmService::class.java))
+                  }
+                  val notifId = intent?.getIntExtra("notif_id", RiderAlarmService.NOTIF_ID) ?: RiderAlarmService.NOTIF_ID
+                  val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                  nm.cancel(notifId)
+              }
+          }
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/java/store/baazaaro/app/RiderAlarmService.kt
+          package store.baazaaro.app
+
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.app.Service
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.ServiceInfo
+          import android.media.AudioAttributes
+          import android.media.MediaPlayer
+          import android.media.RingtoneManager
+          import android.os.Build
+          import android.os.Handler
+          import android.os.IBinder
+          import android.os.Looper
+          import android.os.PowerManager
+          import android.os.VibrationEffect
+          import android.os.Vibrator
+          import android.os.VibratorManager
+          import androidx.core.app.NotificationCompat
+
+          class RiderAlarmService : Service() {
+
+              private var mediaPlayer: MediaPlayer? = null
+              private var vibrator: Vibrator? = null
+              private var wakeLock: PowerManager.WakeLock? = null
+              private val handler = Handler(Looper.getMainLooper())
+              private val autoStopRunnable = Runnable { stopAlarmAndSelf() }
+
+              companion object {
+                  const val ACTION_START = "store.baazaaro.app.RIDER_ALARM_START"
+                  const val ACTION_STOP = "store.baazaaro.app.RIDER_ALARM_STOP"
+                  const val CHANNEL_ID = "smart_bazaaro_rider_alerts"
+                  const val NOTIF_ID = 9901
+
+                  fun stop(context: Context) {
+                      try {
+                          context.startService(Intent(context, RiderAlarmService::class.java).apply {
+                              action = ACTION_STOP
+                          })
+                      } catch (_: Exception) {
+                          context.stopService(Intent(context, RiderAlarmService::class.java))
+                      }
+                  }
+              }
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  if (intent?.action == ACTION_STOP) {
+                      stopAlarmAndSelf()
+                      return START_NOT_STICKY
+                  }
+
+                  val title = intent?.getStringExtra("title") ?: "New Delivery Order Assigned!"
+                  val body = intent?.getStringExtra("body") ?: "Tap Accept Order to start delivery immediately."
+                  val acceptUrl = intent?.getStringExtra("accept_url") ?: "/?view=delivery"
+                  val viewUrl = intent?.getStringExtra("view_url") ?: "/?view=delivery"
+
+                  ensureChannel()
+                  acquireWakeLock()
+
+                  val openPending = buildOpenIntent(acceptUrl, 101)
+                  val viewPending = buildOpenIntent(viewUrl, 102)
+                  val stopPending = PendingIntent.getBroadcast(
+                      this,
+                      103,
+                      Intent(this, StopRiderRingReceiver::class.java).apply { putExtra("notif_id", NOTIF_ID) },
+                      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                  )
+
+                  val notif = NotificationCompat.Builder(this, CHANNEL_ID)
+                      .setSmallIcon(R.drawable.ic_notification_sb)
+                      .setColor(0xFFB83247.toInt())
+                      .setContentTitle(title)
+                      .setContentText(body)
+                      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                      .setPriority(NotificationCompat.PRIORITY_MAX)
+                      .setCategory(NotificationCompat.CATEGORY_ALARM)
+                      .setOngoing(true)
+                      .setAutoCancel(false)
+                      .setContentIntent(openPending)
+                      .setFullScreenIntent(openPending, true)
+                      .addAction(0, "ACCEPT ORDER", openPending)
+                      .addAction(0, "STOP RING", stopPending)
+                      .addAction(0, "DETAILS", viewPending)
+                      .build()
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                  } else {
+                      startForeground(NOTIF_ID, notif)
+                  }
+
+                  startAlarmSound()
+                  startVibration()
+
+                  handler.removeCallbacks(autoStopRunnable)
+                  handler.postDelayed(autoStopRunnable, 90_000L)
+
+                  return START_NOT_STICKY
+              }
+
+              private fun buildOpenIntent(targetUrl: String, reqCode: Int): PendingIntent {
+                  val fullUrl = if (targetUrl.startsWith("http")) targetUrl else BuildConfig.SITE_URL.trimEnd('/') + if (targetUrl.startsWith("/")) targetUrl else "/$targetUrl"
+                  val intent = Intent(this, MainActivity::class.java).apply {
+                      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                      putExtra("target_url", fullUrl)
+                      putExtra("stop_rider_ring", true)
+                  }
+                  return PendingIntent.getActivity(this, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+              }
+
+              private fun ensureChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                          val ch = NotificationChannel(CHANNEL_ID, "Rider Urgent Order Alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+                              description = "Loud repeating ring alerts when a new delivery order is assigned."
+                              enableVibration(true)
+                              setBypassDnd(true)
+                              lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                              val attrs = AudioAttributes.Builder()
+                                  .setUsage(AudioAttributes.USAGE_ALARM)
+                                  .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                  .build()
+                              setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), attrs)
+                          }
+                          nm.createNotificationChannel(ch)
+                      }
+                  }
+              }
+
+              private fun acquireWakeLock() {
+                  try {
+                      val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                      if (wakeLock == null) {
+                          wakeLock = pm.newWakeLock(
+                              PowerManager.PARTIAL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                              "SmartBazaaro:RiderAlarmWake"
+                          )
+                      }
+                      if (wakeLock?.isHeld == false) wakeLock?.acquire(95_000L)
+                  } catch (_: Exception) {}
+              }
+
+              private fun startAlarmSound() {
+                  try {
+                      mediaPlayer?.release()
+                      val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                          ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                          ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                      mediaPlayer = MediaPlayer().apply {
+                          setAudioAttributes(
+                              AudioAttributes.Builder()
+                                  .setUsage(AudioAttributes.USAGE_ALARM)
+                                  .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                  .build()
+                          )
+                          setDataSource(this@RiderAlarmService, alarmUri)
+                          isLooping = true
+                          prepare()
+                          start()
+                      }
+                  } catch (_: Exception) {}
+              }
+
+              private fun startVibration() {
+                  try {
+                      vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                          (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+                      } else {
+                          @Suppress("DEPRECATION")
+                          getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                      }
+                      val pattern = longArrayOf(0, 600, 300, 600, 300, 900, 400)
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                      } else {
+                          @Suppress("DEPRECATION")
+                          vibrator?.vibrate(pattern, 0)
+                      }
+                  } catch (_: Exception) {}
+              }
+
+              private fun stopAlarmAndSelf() {
+                  handler.removeCallbacks(autoStopRunnable)
+                  try {
+                      mediaPlayer?.stop()
+                      mediaPlayer?.release()
+                  } catch (_: Exception) {}
+                  mediaPlayer = null
+                  try { vibrator?.cancel() } catch (_: Exception) {}
+                  try {
+                      if (wakeLock?.isHeld == true) wakeLock?.release()
+                  } catch (_: Exception) {}
+                  wakeLock = null
+                  stopForeground(STOP_FOREGROUND_REMOVE)
+                  stopSelf()
+              }
+
+              override fun onDestroy() {
+                  stopAlarmAndSelf()
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/java/store/baazaaro/app/RiderLocationService.kt
+          package store.baazaaro.app
+
+          import android.Manifest
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.app.Service
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.content.pm.ServiceInfo
+          import android.os.Build
+          import android.os.IBinder
+          import android.os.Looper
+          import androidx.core.app.NotificationCompat
+          import androidx.core.content.ContextCompat
+          import com.google.android.gms.location.FusedLocationProviderClient
+          import com.google.android.gms.location.LocationCallback
+          import com.google.android.gms.location.LocationRequest
+          import com.google.android.gms.location.LocationResult
+          import com.google.android.gms.location.LocationServices
+          import com.google.android.gms.location.Priority
+          import org.json.JSONObject
+          import java.io.OutputStreamWriter
+          import java.net.HttpURLConnection
+          import java.net.URL
+          import java.util.concurrent.Executors
+
+          class RiderLocationService : Service() {
+
+              private lateinit var fusedClient: FusedLocationProviderClient
+              private var locationCallback: LocationCallback? = null
+              private val executor = Executors.newSingleThreadExecutor()
+              private var riderId = ""
+              private var riderPhone = ""
+              private var riderName = "Delivery Partner"
+              private var lastSentAt = 0L
+
+              companion object {
+                  const val ACTION_START = "store.baazaaro.app.RIDER_LOC_START"
+                  const val ACTION_STOP = "store.baazaaro.app.RIDER_LOC_STOP"
+                  const val CHANNEL_ID = "smart_bazaaro_rider_tracking"
+                  const val NOTIF_ID = 9902
+
+                  fun start(context: Context, riderId: String, riderPhone: String, riderName: String) {
+                      val intent = Intent(context, RiderLocationService::class.java).apply {
+                          action = ACTION_START
+                          putExtra("rider_id", riderId)
+                          putExtra("rider_phone", riderPhone)
+                          putExtra("rider_name", riderName)
+                      }
+                      try {
+                          ContextCompat.startForegroundService(context, intent)
+                      } catch (_: Exception) {}
+                  }
+
+                  fun stop(context: Context) {
+                      try {
+                          context.startService(Intent(context, RiderLocationService::class.java).apply {
+                              action = ACTION_STOP
+                          })
+                      } catch (_: Exception) {
+                          context.stopService(Intent(context, RiderLocationService::class.java))
+                      }
+                  }
+              }
+
+              override fun onCreate() {
+                  super.onCreate()
+                  fusedClient = LocationServices.getFusedLocationProviderClient(this)
+              }
+
+              override fun onBind(intent: Intent?): IBinder? = null
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  if (intent?.action == ACTION_STOP) {
+                      stopTrackingAndSelf()
+                      return START_NOT_STICKY
+                  }
+
+                  riderId = intent?.getStringExtra("rider_id").orEmpty()
+                  riderPhone = intent?.getStringExtra("rider_phone").orEmpty()
+                  riderName = intent?.getStringExtra("rider_name").orEmpty().ifBlank { "Delivery Partner" }
+
+                  if (riderId.isBlank() && riderPhone.isBlank()) {
+                      stopSelf()
+                      return START_NOT_STICKY
+                  }
+
+                  val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                  val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                  if (!hasFine && !hasCoarse) {
+                      stopSelf()
+                      return START_NOT_STICKY
+                  }
+
+                  ensureChannel()
+                  val openIntent = PendingIntent.getActivity(
+                      this,
+                      201,
+                      Intent(this, MainActivity::class.java).apply {
+                          flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                          putExtra("target_url", "${BuildConfig.SITE_URL.trimEnd('/')}/?view=delivery")
+                      },
+                      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                  )
+
+                  val notif = NotificationCompat.Builder(this, CHANNEL_ID)
+                      .setSmallIcon(R.drawable.ic_notification_sb)
+                      .setColor(0xFFB83247.toInt())
+                      .setContentTitle("Smart Bazaaro · Rider Online")
+                      .setContentText("Sharing live delivery location in background")
+                      .setOngoing(true)
+                      .setPriority(NotificationCompat.PRIORITY_LOW)
+                      .setContentIntent(openIntent)
+                      .build()
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                  } else {
+                      startForeground(NOTIF_ID, notif)
+                  }
+
+                  startLocationUpdates()
+                  return START_STICKY
+              }
+
+              private fun ensureChannel() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                          nm.createNotificationChannel(
+                              NotificationChannel(CHANNEL_ID, "Rider Live Location Tracking", NotificationManager.IMPORTANCE_LOW).apply {
+                                  description = "Keeps customer order live tracking updated while rider is online."
+                              }
+                          )
+                      }
+                  }
+              }
+
+              private fun startLocationUpdates() {
+                  locationCallback?.let { fusedClient.removeLocationUpdates(it) }
+                  val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15_000L)
+                      .setMinUpdateIntervalMillis(10_000L)
+                      .setMaxUpdateDelayMillis(25_000L)
+                      .build()
+
+                  locationCallback = object : LocationCallback() {
+                      override fun onLocationResult(result: LocationResult) {
+                          val loc = result.lastLocation ?: return
+                          val now = System.currentTimeMillis()
+                          if (now - lastSentAt < 8_000L) return
+                          lastSentAt = now
+                          sendLocation(loc.latitude, loc.longitude, loc.accuracy.toInt())
+                      }
+                  }
+
+                  try {
+                      fusedClient.requestLocationUpdates(req, locationCallback!!, Looper.getMainLooper())
+                  } catch (_: SecurityException) {
+                      stopTrackingAndSelf()
+                  }
+              }
+
+              private fun sendLocation(lat: Double, lng: Double, accuracy: Int) {
+                  val idVal = riderId.ifBlank { riderPhone }
+                  executor.execute {
+                      try {
+                          val endpoint = "${BuildConfig.SITE_URL.trimEnd('/')}/api/rider-location"
+                          val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                              requestMethod = "POST"
+                              connectTimeout = 8000
+                              readTimeout = 8000
+                              doOutput = true
+                              setRequestProperty("Content-Type", "application/json")
+                          }
+                          val body = JSONObject().apply {
+                              put("riderId", idVal)
+                              put("riderPhone", riderPhone)
+                              put("riderName", riderName)
+                              put("lat", lat)
+                              put("lng", lng)
+                              put("accuracy", accuracy)
+                              put("background", true)
+                          }.toString()
+                          OutputStreamWriter(conn.outputStream).use { it.write(body) }
+                          conn.responseCode
+                          conn.disconnect()
+                      } catch (_: Exception) {}
+                  }
+              }
+
+              private fun stopTrackingAndSelf() {
+                  locationCallback?.let { fusedClient.removeLocationUpdates(it) }
+                  locationCallback = null
+                  stopForeground(STOP_FOREGROUND_REMOVE)
+                  stopSelf()
+              }
+
+              override fun onDestroy() {
+                  locationCallback?.let { fusedClient.removeLocationUpdates(it) }
+                  executor.shutdownNow()
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/java/store/baazaaro/app/SmartBazaaroMessagingService.kt
+          package store.baazaaro.app
+
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.Bitmap
+          import android.graphics.BitmapFactory
+          import android.graphics.Color
+          import android.os.Build
+          import androidx.core.app.NotificationCompat
+          import androidx.core.content.ContextCompat
+          import com.google.firebase.messaging.FirebaseMessagingService
+          import com.google.firebase.messaging.RemoteMessage
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          class SmartBazaaroMessagingService : FirebaseMessagingService() {
+
+              override fun onNewToken(token: String) {
+                  super.onNewToken(token)
+                  getSharedPreferences("smart_bazaaro_prefs", Context.MODE_PRIVATE)
+                      .edit()
+                      .putString("fcm_token", token)
+                      .apply()
+              }
+
+              override fun onMessageReceived(message: RemoteMessage) {
+                  super.onMessageReceived(message)
+                  val data = message.data
+                  val type = data["type"].orEmpty()
+                  val title = data["title"] ?: message.notification?.title ?: "Smart Bazaaro"
+                  val body = data["body"] ?: message.notification?.body ?: "Tap to open Smart Bazaaro"
+                  val url = data["url"].orEmpty().ifBlank { "/" }
+                  val acceptUrl = data["acceptUrl"].orEmpty().ifBlank { url }
+                  val actionLabel = data["action_label"].orEmpty()
+                  val actionUrl = data["action_url"].orEmpty().ifBlank { url }
+                  val secondaryLabel = data["secondary_action_label"].orEmpty()
+                  val secondaryUrl = data["secondary_action_url"].orEmpty()
+                  val imageUrl = data["image"] ?: message.notification?.imageUrl?.toString()
+                  val channelId = data["channel_id"].orEmpty().ifBlank { "smart_bazaaro_orders" }
+                  val accentHex = data["accent_color"].orEmpty()
+
+                  // Loud looping alarm even when app is completely closed/killed for Rider Orders
+                  if (type == "rider_ring") {
+                      val alarmIntent = Intent(this, RiderAlarmService::class.java).apply {
+                          action = RiderAlarmService.ACTION_START
+                          putExtra("title", title)
+                          putExtra("body", body)
+                          putExtra("accept_url", acceptUrl)
+                          putExtra("view_url", url)
+                      }
+                      try {
+                          ContextCompat.startForegroundService(this, alarmIntent)
+                      } catch (_: Exception) {
+                          showStandardNotification(title, body, acceptUrl, actionLabel, actionUrl, secondaryLabel, secondaryUrl, imageUrl, "smart_bazaaro_rider_alerts", accentHex)
+                      }
+                      return
+                  }
+
+                  showStandardNotification(title, body, url, actionLabel, actionUrl, secondaryLabel, secondaryUrl, imageUrl, channelId, accentHex)
+              }
+
+              private fun showStandardNotification(
+                  title: String,
+                  body: String,
+                  targetUrl: String,
+                  actionLabel: String,
+                  actionUrl: String,
+                  secondaryLabel: String,
+                  secondaryUrl: String,
+                  imageUrl: String?,
+                  channelId: String,
+                  accentHex: String
+              ) {
+                  val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      if (nm.getNotificationChannel(channelId) == null) {
+                          val ch = NotificationChannel(channelId, "Smart Bazaaro Updates & Offers", NotificationManager.IMPORTANCE_HIGH).apply {
+                              enableVibration(true)
+                              description = "Live order updates, offers, and product alerts."
+                          }
+                          nm.createNotificationChannel(ch)
+                      }
+                  }
+
+                  val notifColor = try {
+                      if (accentHex.matches(Regex("^#[0-9a-fA-F]{6}$"))) Color.parseColor(accentHex) else 0xFFB83247.toInt()
+                  } catch (_: Exception) {
+                      0xFFB83247.toInt()
+                  }
+
+                  val notifId = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+                  val mainPending = buildIntent(targetUrl, notifId)
+
+                  val builder = NotificationCompat.Builder(this, channelId)
+                      .setSmallIcon(R.drawable.ic_notification_sb)
+                      .setColor(notifColor)
+                      .setContentTitle(title)
+                      .setContentText(body)
+                      .setAutoCancel(true)
+                      .setPriority(NotificationCompat.PRIORITY_HIGH)
+                      .setContentIntent(mainPending)
+
+                  val bitmap = imageUrl?.takeIf { it.startsWith("http") }?.let { fetchBitmap(it) }
+                  if (bitmap != null) {
+                      builder.setLargeIcon(bitmap)
+                      builder.setStyle(NotificationCompat.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Bitmap?))
+                  } else {
+                      builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                  }
+
+                  if (actionLabel.isNotBlank()) {
+                      builder.addAction(0, actionLabel, buildIntent(actionUrl, notifId + 1))
+                  }
+                  if (secondaryLabel.isNotBlank() && secondaryUrl.isNotBlank()) {
+                      builder.addAction(0, secondaryLabel, buildIntent(secondaryUrl, notifId + 2))
+                  }
+
+                  nm.notify(notifId, builder.build())
+              }
+
+              private fun buildIntent(rawUrl: String, reqCode: Int): PendingIntent {
+                  val fullUrl = if (rawUrl.startsWith("http")) rawUrl else BuildConfig.SITE_URL.trimEnd('/') + if (rawUrl.startsWith("/")) rawUrl else "/$rawUrl"
+                  val intent = Intent(this, MainActivity::class.java).apply {
+                      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                      putExtra("target_url", fullUrl)
+                  }
+                  return PendingIntent.getActivity(this, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+              }
+
+              private fun fetchBitmap(src: String): Bitmap? {
+                  return try {
+                      val conn = (URL(src).openConnection() as HttpURLConnection).apply {
+                          connectTimeout = 5000
+                          readTimeout = 6000
+                          doInput = true
+                      }
+                      conn.connect()
+                      val bmp = BitmapFactory.decodeStream(conn.inputStream)
+                      conn.disconnect()
+                      bmp
+                  } catch (_: Exception) {
+                      null
+                  }
+              }
+          }
+          EOF
+
+          cat <<'EOF' > android-app/app/src/main/java/store/baazaaro/app/MainActivity.kt
+          package store.baazaaro.app
+
+          import android.Manifest
+          import android.annotation.SuppressLint
+          import android.app.Activity
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.content.Context
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Color
+          import android.net.ConnectivityManager
+          import android.net.Network
+          import android.net.NetworkCapabilities
+          import android.net.NetworkRequest
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Environment
+          import android.os.Handler
+          import android.os.Looper
+          import android.provider.MediaStore
+          import android.provider.Settings
+          import android.view.View
+          import android.view.animation.DecelerateInterpolator
+          import android.webkit.CookieManager
+          import android.webkit.GeolocationPermissions
+          import android.webkit.JavascriptInterface
+          import android.webkit.PermissionRequest
+          import android.webkit.ValueCallback
+          import android.webkit.WebChromeClient
+          import android.webkit.WebResourceError
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebResourceResponse
+          import android.webkit.WebSettings
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.Button
+          import android.widget.FrameLayout
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import androidx.activity.OnBackPressedCallback
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.content.ContextCompat
+          import androidx.core.content.FileProvider
+          import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+          import androidx.core.view.ViewCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.credentials.CredentialManager
+          import androidx.credentials.CustomCredential
+          import androidx.credentials.GetCredentialRequest
+          import androidx.credentials.exceptions.GetCredentialCancellationException
+          import androidx.credentials.exceptions.GetCredentialException
+          import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+          import com.google.android.gms.auth.api.signin.GoogleSignIn
+          import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+          import com.google.android.gms.common.api.ApiException
+          import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+          import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+          import com.google.firebase.messaging.FirebaseMessaging
+          import kotlinx.coroutines.CoroutineScope
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.launch
+          import org.json.JSONObject
+          import java.io.File
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
+
+          class MainActivity : AppCompatActivity() {
+
+              private lateinit var webView: WebView
+              private lateinit var swipeRefresh: SwipeRefreshLayout
+              private lateinit var offlineOverlay: LinearLayout
+              private lateinit var errorTitle: TextView
+              private lateinit var errorSubtitle: TextView
+              private lateinit var btnRetry: Button
+              private lateinit var splashOverlay: FrameLayout
+              private lateinit var statusBarBackdrop: View
+              private lateinit var navBarBackdrop: View
+
+              private var filePathCallback: ValueCallback<Array<Uri>>? = null
+              private var cameraImageUri: Uri? = null
+              private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+              private var pendingGeoOrigin: String? = null
+              private var hasMainFrameError = false
+              private var lastRequestedUrl: String = BuildConfig.SITE_URL
+              private var networkCallback: ConnectivityManager.NetworkCallback? = null
+              private val mainHandler = Handler(Looper.getMainLooper())
+              private var googleSignInInFlight = false
+              private var googleTimeoutRunnable: Runnable? = null
+
+              private val notificationPermLauncher = registerForActivityResult(
+                  ActivityResultContracts.RequestPermission()
+              ) { granted ->
+                  if (granted) {
+                      fetchAndInjectFcmToken()
+                  }
+                  sendPermissionResultToJs("notification", granted)
+              }
+
+              private val locationPermLauncher = registerForActivityResult(
+                  ActivityResultContracts.RequestMultiplePermissions()
+              ) { perms ->
+                  val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                      perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                  pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
+                  pendingGeoCallback = null
+                  pendingGeoOrigin = null
+                  sendPermissionResultToJs("location", granted)
+              }
+
+              private val bgLocationPermLauncher = registerForActivityResult(
+                  ActivityResultContracts.RequestPermission()
+              ) { granted ->
+                  sendPermissionResultToJs("background_location", granted)
+              }
+
+              private val cameraPermLauncher = registerForActivityResult(
+                  ActivityResultContracts.RequestPermission()
+              ) { _ ->
+                  launchFileChooserIntent()
+              }
+
+              private val fileChooserLauncher = registerForActivityResult(
+                  ActivityResultContracts.StartActivityForResult()
+              ) { result ->
+                  val callback = filePathCallback ?: return@registerForActivityResult
+                  filePathCallback = null
+                  if (result.resultCode != Activity.RESULT_OK) {
+                      callback.onReceiveValue(null)
+                      return@registerForActivityResult
+                  }
+                  val data = result.data
+                  val results: Array<Uri>? = when {
+                      data?.clipData != null -> {
+                          val clip = data.clipData!!
+                          Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+                      }
+                      data?.data != null -> arrayOf(data.data!!)
+                      cameraImageUri != null -> arrayOf(cameraImageUri!!)
+                      else -> null
+                  }
+                  callback.onReceiveValue(results)
+                  cameraImageUri = null
+              }
+
+              private val legacyGoogleSignInLauncher = registerForActivityResult(
+                  ActivityResultContracts.StartActivityForResult()
+              ) { result ->
+                  clearGoogleTimeout()
+                  googleSignInInFlight = false
+                  try {
+                      val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                      val account = task.getResult(ApiException::class.java)
+                      val idToken = account?.idToken.orEmpty()
+                      if (idToken.isNotBlank()) {
+                          injectGoogleIdToken(idToken, null)
+                      } else {
+                          injectGoogleIdToken("", "Google did not return an ID token.")
+                      }
+                  } catch (e: ApiException) {
+                      val msg = if (e.statusCode == 12501 || e.statusCode == 16) {
+                          "Google sign-in cancelled."
+                      } else {
+                          "Google sign-in failed (${e.statusCode}). Please try again."
+                      }
+                      injectGoogleIdToken("", msg)
+                  } catch (e: Exception) {
+                      injectGoogleIdToken("", e.message ?: "Google sign-in failed.")
+                  }
+              }
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  installSplashScreen()
+                  super.onCreate(savedInstanceState)
+
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
+                  window.statusBarColor = Color.parseColor("#B83247")
+                  window.navigationBarColor = Color.parseColor("#FDF7F7")
+                  val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                  insetsController.isAppearanceLightStatusBars = false
+                  insetsController.isAppearanceLightNavigationBars = true
+
+                  setContentView(R.layout.activity_main)
+
+                  webView = findViewById(R.id.webView)
+                  swipeRefresh = findViewById(R.id.swipeRefresh)
+                  offlineOverlay = findViewById(R.id.offlineOverlay)
+                  errorTitle = findViewById(R.id.errorTitle)
+                  errorSubtitle = findViewById(R.id.errorSubtitle)
+                  btnRetry = findViewById(R.id.btnRetry)
+                  splashOverlay = findViewById(R.id.splashOverlay)
+                  statusBarBackdrop = findViewById(R.id.statusBarBackdrop)
+                  navBarBackdrop = findViewById(R.id.navBarBackdrop)
+
+                  // Apply exact system bar colors on ALL Android versions (7-16, Vivo, Samsung)
+                  ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.rootContainer)) { _, insets ->
+                      val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                      statusBarBackdrop.layoutParams = statusBarBackdrop.layoutParams.apply { height = sys.top }
+                      navBarBackdrop.layoutParams = navBarBackdrop.layoutParams.apply { height = sys.bottom }
+                      insets
+                  }
+
+                  createDefaultNotificationChannels()
+                  animateBrandedSplash()
+
+                  // Hardware-accelerated smooth scrolling tuning
+                  webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                  webView.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                  webView.isVerticalScrollBarEnabled = false
+                  webView.isHorizontalScrollBarEnabled = false
+
+                  with(webView.settings) {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      databaseEnabled = true
+                      allowFileAccess = true
+                      allowContentAccess = true
+                      javaScriptCanOpenWindowsAutomatically = true
+                      setSupportMultipleWindows(false)
+                      loadWithOverviewMode = true
+                      useWideViewPort = true
+                      cacheMode = WebSettings.LOAD_DEFAULT
+                      mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                      setGeolocationEnabled(true)
+                      mediaPlaybackRequiresUserGesture = false
+                  }
+
+                  CookieManager.getInstance().setAcceptCookie(true)
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+                  webView.addJavascriptInterface(SmartBazaaroBridge(), "SmartBazaaroNative")
+
+                  swipeRefresh.setColorSchemeColors(Color.parseColor("#B83247"))
+                  swipeRefresh.setOnRefreshListener {
+                      if (hasNetwork()) {
+                          hasMainFrameError = false
+                          webView.reload()
+                      } else {
+                          swipeRefresh.isRefreshing = false
+                          showBrandedError("Internet Connection Unavailable", "Turn on mobile data or Wi-Fi and we will reload automatically.")
+                      }
+                  }
+
+                  btnRetry.setOnClickListener {
+                      if (hasNetwork()) {
+                          hideBrandedError()
+                          hasMainFrameError = false
+                          webView.loadUrl(lastRequestedUrl)
+                      } else {
+                          errorSubtitle.text = "Still offline. Checking network automatically..."
+                      }
+                  }
+
+                  webView.webViewClient = object : WebViewClient() {
+                      override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                          val uri = request.url
+                          val scheme = uri.scheme.orEmpty().lowercase()
+                          if (scheme == "tel" || scheme == "mailto" || scheme == "whatsapp" || scheme == "upi") {
+                              try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {}
+                              return true
+                          }
+                          val host = uri.host.orEmpty().lowercase()
+                          if (host.contains("baazaaro.store") || host.contains("firebaseapp.com") || host.contains("google.com")) {
+                              return false
+                          }
+                          return try {
+                              startActivity(Intent(Intent.ACTION_VIEW, uri))
+                              true
+                          } catch (_: Exception) {
+                              false
+                          }
+                      }
+
+                      override fun onPageFinished(view: WebView, url: String) {
+                          swipeRefresh.isRefreshing = false
+                          if (!hasMainFrameError && !url.startsWith("about:blank")) {
+                              hideBrandedError()
+                          }
+                          fetchAndInjectFcmToken()
+                      }
+
+                      override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                          if (!request.isForMainFrame) return
+                          hasMainFrameError = true
+                          swipeRefresh.isRefreshing = false
+                          val title = when (error.errorCode) {
+                              ERROR_HOST_LOOKUP -> "Cannot Reach Server"
+                              ERROR_CONNECT, ERROR_TIMEOUT -> "Connection Timed Out"
+                              else -> "Internet Connection Unavailable"
+                          }
+                          val msg = "Please check your internet connection. Smart Bazaaro will automatically reload once your network returns."
+                          lastRequestedUrl = request.url?.toString() ?: BuildConfig.SITE_URL
+                          view.loadUrl("about:blank")
+                          showBrandedError(title, msg)
+                      }
+
+                      override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                          if (request.isForMainFrame && errorResponse.statusCode >= 500) {
+                              hasMainFrameError = true
+                              lastRequestedUrl = request.url?.toString() ?: BuildConfig.SITE_URL
+                              showBrandedError("Server Temporarily Busy", "Please tap Try Again in a moment.")
+                          }
+                      }
+                  }
+
+                  webView.webChromeClient = object : WebChromeClient() {
+                      override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                          val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                          val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                          if (fine || coarse) {
+                              callback.invoke(origin, true, false)
+                          } else {
+                              pendingGeoOrigin = origin
+                              pendingGeoCallback = callback
+                              locationPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                          }
+                      }
+
+                      override fun onPermissionRequest(request: PermissionRequest) {
+                          request.grant(request.resources)
+                      }
+
+                      override fun onShowFileChooser(
+                          webView: WebView?,
+                          callback: ValueCallback<Array<Uri>>?,
+                          params: FileChooserParams?
+                      ): Boolean {
+                          filePathCallback?.onReceiveValue(null)
+                          filePathCallback = callback
+                          val hasCam = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                          if (!hasCam) {
+                              cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                          } else {
+                              launchFileChooserIntent()
+                          }
+                          return true
+                      }
+                  }
+
+                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() {
+                          if (offlineOverlay.visibility == View.VISIBLE && webView.canGoBack()) {
+                              hideBrandedError()
+                              webView.goBack()
+                          } else if (webView.canGoBack()) {
+                              webView.goBack()
+                          } else {
+                              finish()
+                          }
+                      }
+                  })
+
+                  registerNetworkAutoRecovery()
+                  handleIncomingIntent(intent, isInitial = true)
+                  fetchAndInjectFcmToken()
+              }
+
+              override fun onNewIntent(intent: Intent) {
+                  super.onNewIntent(intent)
+                  setIntent(intent)
+                  handleIncomingIntent(intent, isInitial = false)
+              }
+
+              private fun handleIncomingIntent(intent: Intent?, isInitial: Boolean) {
+                  if (intent?.getBooleanExtra("stop_rider_ring", false) == true) {
+                      RiderAlarmService.stop(this)
+                  }
+                  val target = intent?.getStringExtra("target_url").orEmpty().ifBlank { BuildConfig.SITE_URL }
+                  lastRequestedUrl = target
+
+                  if (!isInitial && target.contains("product=")) {
+                      val uri = Uri.parse(target)
+                      val pid = uri.getQueryParameter("product").orEmpty()
+                      if (pid.isNotBlank()) {
+                          val safePid = JSONObject.quote(pid)
+                          webView.post {
+                              webView.evaluateJavascript(
+                                  "window.dispatchEvent(new CustomEvent('sb_open_product', { detail: { productId: $safePid } }));",
+                                  null
+                              )
+                          }
+                          return
+                      }
+                  }
+
+                  if (hasNetwork()) {
+                      hasMainFrameError = false
+                      webView.loadUrl(target)
+                  } else {
+                      showBrandedError("Internet Connection Unavailable", "Turn on mobile data or Wi-Fi and we will reload automatically.")
+                  }
+              }
+
+              private fun animateBrandedSplash() {
+                  val logo = findViewById<ImageView>(R.id.splashLogoImg)
+                  val word = findViewById<TextView>(R.id.splashWordmark)
+                  logo.scaleX = 0.72f
+                  logo.scaleY = 0.72f
+                  logo.alpha = 0f
+                  word.alpha = 0f
+                  word.translationY = 18f
+
+                  logo.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(420).setInterpolator(DecelerateInterpolator()).start()
+                  word.animate().alpha(1f).translationY(0f).setStartDelay(120).setDuration(380).start()
+
+                  mainHandler.postDelayed({
+                      splashOverlay.animate().alpha(0f).setDuration(280).withEndAction {
+                          splashOverlay.visibility = View.GONE
+                      }.start()
+                  }, 850)
+              }
+
+              private fun showBrandedError(title: String, subtitle: String) {
+                  runOnUiThread {
+                      errorTitle.text = title
+                      errorSubtitle.text = subtitle
+                      offlineOverlay.visibility = View.VISIBLE
+                  }
+              }
+
+              private fun hideBrandedError() {
+                  runOnUiThread {
+                      offlineOverlay.visibility = View.GONE
+                  }
+              }
+
+              private fun hasNetwork(): Boolean {
+                  val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                  val net = cm.activeNetwork ?: return false
+                  val caps = cm.getNetworkCapabilities(net) ?: return false
+                  return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+              }
+
+              private fun registerNetworkAutoRecovery() {
+                  val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                  val req = NetworkRequest.Builder()
+                      .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                      .build()
+                  networkCallback = object : ConnectivityManager.NetworkCallback() {
+                      override fun onAvailable(network: Network) {
+                          mainHandler.post {
+                              if (hasMainFrameError || offlineOverlay.visibility == View.VISIBLE) {
+                                  hasMainFrameError = false
+                                  hideBrandedError()
+                                  webView.loadUrl(lastRequestedUrl)
+                              }
+                          }
+                      }
+                  }
+                  try {
+                      cm.registerNetworkCallback(req, networkCallback!!)
+                  } catch (_: Exception) {}
+              }
+
+              private fun createDefaultNotificationChannels() {
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      if (nm.getNotificationChannel("smart_bazaaro_orders") == null) {
+                          nm.createNotificationChannel(
+                              NotificationChannel("smart_bazaaro_orders", "Orders, Offers & Updates", NotificationManager.IMPORTANCE_HIGH).apply {
+                                  enableVibration(true)
+                              }
+                          )
+                      }
+                  }
+              }
+
+              private fun launchFileChooserIntent() {
+                  try {
+                      val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                      val imgFile = File.createTempFile("SB_${timeStamp}_", ".jpg", getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: cacheDir)
+                      cameraImageUri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", imgFile)
+
+                      val camIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                          putExtra(MediaStore.EXTRA_OUTPUT, cameraImageUri)
+                          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                      }
+                      val galleryIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                          addCategory(Intent.CATEGORY_OPENABLE)
+                          type = "image/*"
+                          putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                      }
+                      val chooser = Intent.createChooser(galleryIntent, "Select or Capture Photo").apply {
+                          putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camIntent))
+                      }
+                      fileChooserLauncher.launch(chooser)
+                  } catch (_: Exception) {
+                      filePathCallback?.onReceiveValue(null)
+                      filePathCallback = null
+                  }
+              }
+
+              private fun fetchAndInjectFcmToken() {
+                  FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                      if (token.isNotBlank()) {
+                          getSharedPreferences("smart_bazaaro_prefs", Context.MODE_PRIVATE)
+                              .edit().putString("fcm_token", token).apply()
+                          val safe = JSONObject.quote(token)
+                          runOnUiThread {
+                              webView.evaluateJavascript("window.onNativeFcmToken && window.onNativeFcmToken($safe);", null)
+                          }
+                      }
+                  }
+              }
+
+              private fun sendPermissionResultToJs(type: String, granted: Boolean) {
+                  val safeType = JSONObject.quote(type)
+                  runOnUiThread {
+                      webView.evaluateJavascript("window.onNativePermissionResult && window.onNativePermissionResult($safeType, $granted);", null)
+                  }
+              }
+
+              private fun startNativeGoogleSignIn() {
+                  if (googleSignInInFlight) return
+                  googleSignInInFlight = true
+                  clearGoogleTimeout()
+                  googleTimeoutRunnable = Runnable {
+                      if (googleSignInInFlight) {
+                          googleSignInInFlight = false
+                          injectGoogleIdToken("", "Google sign-in timed out. Please try again.")
+                      }
+                  }
+                  mainHandler.postDelayed(googleTimeoutRunnable!!, 22_000L)
+
+                  val clientId = BuildConfig.WEB_CLIENT_ID
+                  if (clientId.isBlank()) {
+                      clearGoogleTimeout()
+                      googleSignInInFlight = false
+                      injectGoogleIdToken("", "Missing Google Sign-In client ID.")
+                      return
+                  }
+
+                  val cm = CredentialManager.create(this)
+                  val googleIdOpt = GetGoogleIdOption.Builder()
+                      .setFilterByAuthorizedAccounts(false)
+                      .setServerClientId(clientId)
+                      .setAutoSelectEnabled(false)
+                      .build()
+                  val req = GetCredentialRequest.Builder().addCredentialOption(googleIdOpt).build()
+
+                  CoroutineScope(Dispatchers.Main).launch {
+                      try {
+                          val res = cm.getCredential(this@MainActivity, req)
+                          val cred = res.credential
+                          if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                              val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                              clearGoogleTimeout()
+                              googleSignInInFlight = false
+                              injectGoogleIdToken(token, null)
+                          } else {
+                              fallbackLegacyGoogleSignIn(clientId)
+                          }
+                      } catch (_: GetCredentialCancellationException) {
+                          clearGoogleTimeout()
+                          googleSignInInFlight = false
+                          injectGoogleIdToken("", "Google sign-in cancelled.")
+                      } catch (_: GetCredentialException) {
+                          // Safe fallback for Vivo App Clone / Dual Apps!
+                          fallbackLegacyGoogleSignIn(clientId)
+                      } catch (_: Exception) {
+                          fallbackLegacyGoogleSignIn(clientId)
+                      }
+                  }
+              }
+
+              private fun fallbackLegacyGoogleSignIn(clientId: String) {
+                  try {
+                      val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                          .requestIdToken(clientId)
+                          .requestEmail()
+                          .build()
+                      val client = GoogleSignIn.getClient(this, gso)
+                      client.signOut().addOnCompleteListener {
+                          legacyGoogleSignInLauncher.launch(client.signInIntent)
+                      }
+                  } catch (e: Exception) {
+                      clearGoogleTimeout()
+                      googleSignInInFlight = false
+                      injectGoogleIdToken("", e.message ?: "Google sign-in unavailable on this device.")
+                  }
+              }
+
+              private fun clearGoogleTimeout() {
+                  googleTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+                  googleTimeoutRunnable = null
+              }
+
+              private fun injectGoogleIdToken(token: String, errorMsg: String?) {
+                  val t = JSONObject.quote(token)
+                  val e = if (errorMsg != null) JSONObject.quote(errorMsg) else "undefined"
+                  runOnUiThread {
+                      webView.evaluateJavascript("window.onNativeGoogleIdToken && window.onNativeGoogleIdToken($t, $e);", null)
+                  }
+              }
+
+              inner class SmartBazaaroBridge {
+                  @JavascriptInterface
+                  fun googleSignIn() {
+                      runOnUiThread { startNativeGoogleSignIn() }
+                  }
+
+                  @JavascriptInterface
+                  fun hasNotificationPermission(): Boolean {
+                      return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                          ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                      } else true
+                  }
+
+                  @JavascriptInterface
+                  fun requestNotificationPermission() {
+                      runOnUiThread {
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                              if (hasNotificationPermission()) {
+                                  fetchAndInjectFcmToken()
+                                  sendPermissionResultToJs("notification", true)
+                              } else {
+                                  notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                              }
+                          } else {
+                              fetchAndInjectFcmToken()
+                              sendPermissionResultToJs("notification", true)
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun hasLocationPermission(): Boolean {
+                      return ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                          ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                  }
+
+                  @JavascriptInterface
+                  fun hasBackgroundLocationPermission(): Boolean {
+                      return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+                      } else {
+                          hasLocationPermission()
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun requestBackgroundLocation() {
+                      runOnUiThread {
+                          if (!hasLocationPermission()) {
+                              locationPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                          } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasBackgroundLocationPermission()) {
+                              bgLocationPermLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                          } else {
+                              sendPermissionResultToJs("background_location", true)
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun setRiderDutyActive(active: Boolean, riderId: String, riderPhone: String, riderName: String) {
+                      runOnUiThread {
+                          if (active) {
+                              RiderLocationService.start(this@MainActivity, riderId, riderPhone, riderName)
+                          } else {
+                              RiderLocationService.stop(this@MainActivity)
+                          }
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun stopRiderRing() {
+                      runOnUiThread {
+                          RiderAlarmService.stop(this@MainActivity)
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun getFcmToken(): String {
+                      return getSharedPreferences("smart_bazaaro_prefs", Context.MODE_PRIVATE)
+                          .getString("fcm_token", "").orEmpty()
+                  }
+
+                  @JavascriptInterface
+                  fun openAppSettings() {
+                      runOnUiThread {
+                          startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                              data = Uri.fromParts("package", packageName, null)
+                          })
+                      }
+                  }
+              }
+
+              override fun onDestroy() {
+                  clearGoogleTimeout()
+                  try {
+                      val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                      networkCallback?.let { cm.unregisterNetworkCallback(it) }
+                  } catch (_: Exception) {}
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Decode Permanent Keystore
+      - name: Decode Release Keystore
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is missing!"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing!"
             exit 1
           fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android-app/app/release.keystore
-          ls -lh android-app/app/release.keystore
+          echo "$KEYSTORE_BASE64" | base64 --decode > android-app/release.keystore
+          ls -lh android-app/release.keystore
 
       - name: Build Signed Release APK & AAB
         working-directory: android-app
@@ -2123,13 +1912,11 @@ jobs:
       - name: Upload Signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: SmartBazaaro-signed-apk
+          name: SMART-BAZAARO-v1.0.3-APK
           path: android-app/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
 
-      - name: Upload Play Store AAB
+      - name: Upload Signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: SmartBazaaro-release-aab
+          name: SMART-BAZAARO-v1.0.3-AAB
           path: android-app/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
